@@ -24,7 +24,7 @@ async def test_interview_insights_use_sol_with_medium_reasoning() -> None:
         return_value=SimpleNamespace(output_parsed=insights, usage=None, status="completed")
     )
     generator = object.__new__(OpenAIInterviewInsightsGenerator)
-    generator.model_id = "gpt-5.6-sol"
+    generator.model_id = "gpt-5.6-luna"
     generator.reasoning_effort = "medium"
     generator._client = SimpleNamespace(responses=SimpleNamespace(parse=parse))
 
@@ -33,7 +33,7 @@ async def test_interview_insights_use_sol_with_medium_reasoning() -> None:
         turns=[TranscriptTurn(item_id="p1", speaker="participant", text="An answer")],
     )
 
-    assert result.model_id == "gpt-5.6-sol"
+    assert result.model_id == "gpt-5.6-luna"
     assert parse.await_args.kwargs["reasoning"] == {"effort": "medium"}
 
 

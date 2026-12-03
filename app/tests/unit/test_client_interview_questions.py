@@ -56,11 +56,11 @@ async def test_question_generation_uses_medium_reasoning() -> None:
     )
     parse = AsyncMock(return_value=SimpleNamespace(output_parsed=parsed, usage=None))
     generator = object.__new__(OpenAIClientInterviewQuestionGenerator)
-    generator._model = "gpt-5.6-sol"
+    generator._model = "gpt-5.6-luna"
     generator._reasoning_effort = "medium"
     generator._client = SimpleNamespace(responses=SimpleNamespace(parse=parse))
 
     result = await generator.generate_client_questions({"topic": "research"})
 
-    assert result.model_id == "gpt-5.6-sol"
+    assert result.model_id == "gpt-5.6-luna"
     assert parse.await_args.kwargs["reasoning"] == {"effort": "medium"}

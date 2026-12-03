@@ -72,7 +72,7 @@ async def test_consultant_writer_uses_medium_reasoning_for_parse_and_research() 
     )
     writer = object.__new__(ConsultantWriter)
     writer.client = SimpleNamespace(responses=SimpleNamespace(parse=parse, create=create))
-    writer.model = "gpt-5.6-sol"
+    writer.model = "gpt-5.6-luna"
     writer.reasoning_effort = "medium"
     writer.metrics = None
     writer.usage = {
@@ -102,7 +102,7 @@ async def test_write_uses_only_direct_draft_instruction_and_transcript_source() 
 
     writer = object.__new__(ConsultantWriter)
     writer.client = SimpleNamespace(responses=SimpleNamespace(parse=parse_response))
-    writer.model = "gpt-5.6-sol"
+    writer.model = "gpt-5.6-luna"
     writer.reasoning_effort = "medium"
     writer.metrics = None
     writer.usage = {

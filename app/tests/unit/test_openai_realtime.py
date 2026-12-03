@@ -385,7 +385,7 @@ async def test_live_delegation_uses_sol_with_medium_reasoning() -> None:
     service = object.__new__(OpenAIRealtimeService)
     service._client = SimpleNamespace(live=SimpleNamespace(create=create))
     service._model = "gpt-live-1"
-    service._workflow_model = "gpt-5.6-sol"
+    service._workflow_model = "gpt-5.6-luna"
     service._reasoning_effort = "medium"
     interview = ConsultantVoiceContext("Jo", "Handoffs", "Broken handoffs", [], [])
 
@@ -395,7 +395,7 @@ async def test_live_delegation_uses_sol_with_medium_reasoning() -> None:
     assert result.external_session_id == "live-session"
     session = create.await_args.kwargs["session"]
     assert session["model"] == "gpt-live-1"
-    assert session["delegation"]["responses"]["model"] == "gpt-5.6-sol"
+    assert session["delegation"]["responses"]["model"] == "gpt-5.6-luna"
     assert session["delegation"]["responses"]["reasoning"] == {"effort": "medium"}
     assert session["delegation"]["responses"]["tools"] == [END_INTERVIEW_TOOL]
     assert session["delegation"]["responses"]["tool_choice"] == "auto"

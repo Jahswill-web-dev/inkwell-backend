@@ -35,6 +35,7 @@ def test_succeeded_job_exposes_neutral_review_fields() -> None:
     response = job_response(
         SimpleNamespace(
             id="job",
+            request_key="request",
             state="succeeded",
             stage="complete",
             error=None,

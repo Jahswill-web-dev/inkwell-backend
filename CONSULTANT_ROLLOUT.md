@@ -5,7 +5,7 @@ The consultant flow is additive. Existing accounts and articles default to marke
 ## Run locally or deploy
 
 1. Deploy the backend and run `uv run alembic upgrade head`.
-2. Configure `OPENAI_API_KEY`, `CONSULTANT_MODEL=gpt-5.6-sol`, and the existing live voice settings.
+2. Configure `OPENAI_API_KEY`, `CONSULTANT_MODEL=gpt-5.6-luna`, and the existing live voice settings.
 3. Start a separate durable worker: `uv run python -m app.workers.consultant`.
 4. Deploy the frontend. Consultant signup is exposed by default.
 5. Run a real voice conversation and validate its draft with a consultant before promoting broadly.

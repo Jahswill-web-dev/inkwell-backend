@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -959,3 +960,66 @@ def test_initial_style_suggestion_saves_draft_without_repair(
             await engine.dispose()
 
     asyncio.run(inspect_metrics())
+
+
+def test_selection_assistant_checks_ownership_and_version_without_mutating_draft(
+    consultant_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pydantic import SecretStr
+
+    from app.schemas.consultant import SelectionAIResult
+
+    client = consultant_client
+    owner = register(client, "selection_owner")
+    stranger = register(client, "selection_stranger")
+    article_id, _ = setup_article(client, owner)
+    section_id = str(uuid4())
+    path = f"/api/v1/consultant/articles/{article_id}"
+    sections = [{
+        "id": section_id, "title": "Opening", "outline_section_id": None,
+        "goal": "Explain", "checklist": [],
+        "editor_state": json.dumps({"root": {"type": "root", "version": 1, "children": [
+            {"type": "paragraph", "children": [
+                {"type": "text", "text": "The precise passage stays here."}
+            ]}]
+        }}),
+    }]
+    saved = client.put(path + "/draft", headers=owner, json={"sections": sections})
+    assert saved.status_code == 200
+    before = client.get(path, headers=owner).json()
+    headers = {**owner, "If-Unmodified-Since": before["draft_updated_at"]}
+    monkeypatch.setattr(client.app.state.settings, "openai_api_key", SecretStr("test"))
+    parse = AsyncMock(return_value=SimpleNamespace(
+        output_parsed=SelectionAIResult(text="A useful response")
+    ))
+
+    class Provider:
+        async def __aenter__(self) -> Any:
+            return SimpleNamespace(responses=SimpleNamespace(parse=parse))
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+    monkeypatch.setattr("app.api.v1.consultant.AsyncOpenAI", lambda **_: Provider())
+    payload = {"instruction": "Make this clearer", "mode": "edit", "targets": [{
+        "section_id": section_id, "start": {"path": [0, 0], "offset": 4},
+        "end": {"path": [0, 0], "offset": 11},
+    }]}
+    endpoint = path + "/selection-requests"
+    assert client.post(endpoint, headers=stranger, json=payload).status_code == 404
+    assert client.post(endpoint, headers=owner, json=payload).status_code == 409
+    parse.assert_not_awaited()
+    for mode in ("edit", "ask"):
+        response = client.post(endpoint, headers=headers, json={**payload, "mode": mode})
+        assert response.status_code == 200, response.text
+        assert response.json()["mode"] == mode
+        assert response.json()["text"] == "A useful response"
+        assert "precise" in parse.call_args.kwargs["input"]
+    after = client.get(path, headers=owner).json()
+    assert after["sections"] == before["sections"]
+    assert after["draft_updated_at"] == before["draft_updated_at"]
+    assert after["revisions"] == []
+    parse.side_effect = RuntimeError("Private provider diagnostics")
+    failed = client.post(endpoint, headers=headers, json=payload)
+    assert failed.status_code == 502
+    assert "Private" not in failed.text

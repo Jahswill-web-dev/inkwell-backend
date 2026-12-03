@@ -56,11 +56,11 @@ services:
       - key: CONSULTANT_ENABLED
         value: "true"
       - key: CONSULTANT_MODEL
-        value: gpt-5.6-sol
+        value: gpt-5.6-luna
       - key: OPENAI_INTERVIEW_QUESTION_MODEL
-        value: gpt-5.6-sol
+        value: gpt-5.6-luna
       - key: OPENAI_KNOWLEDGE_EXTRACTION_MODEL
-        value: gpt-5.6-sol
+        value: gpt-5.6-luna
       - key: OPENAI_REASONING_EFFORT
         value: medium
       - key: LOG_LEVEL
@@ -103,7 +103,7 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: CONSULTANT_MODEL
-        value: gpt-5.6-sol
+        value: gpt-5.6-luna
       - key: OPENAI_REASONING_EFFORT
         value: medium
       - key: CONSULTANT_ENABLED

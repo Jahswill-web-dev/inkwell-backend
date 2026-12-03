@@ -54,6 +54,27 @@ class ArticleAIRequest(Input):
     instruction: str = Field(min_length=3, max_length=1200)
 
 
+class SelectionPoint(Input):
+    path: list[Annotated[int, Field(ge=0)]] = Field(min_length=1, max_length=30)
+    offset: int = Field(ge=0, le=200000)
+
+
+class SelectionTarget(Input):
+    section_id: UUID
+    start: SelectionPoint
+    end: SelectionPoint
+
+
+class SelectionAIRequest(Input):
+    instruction: str = Field(min_length=3, max_length=1200)
+    mode: Literal["edit", "ask"] = "edit"
+    targets: list[SelectionTarget] = Field(min_length=1, max_length=100)
+
+
+class SelectionAIResult(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+
+
 class TypedAnswer(Input):
     item_id: str = Field(min_length=1, max_length=190)
     text: str = Field(min_length=1, max_length=20000)

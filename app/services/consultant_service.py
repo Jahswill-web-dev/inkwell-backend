@@ -322,6 +322,7 @@ def job_response(job: ConsultantGeneration) -> dict[str, Any]:
         "created_at": job.created_at,
         "instruction": job.snapshot.get("instruction", ""),
         "request_kind": job.snapshot.get("request_kind", "generation"),
+        "request_key": job.request_key,
         "writing_suggestions": [],
         "clarification_question": (
             candidate.get("clarification_question") if job.state == "needs_clarification" else None
