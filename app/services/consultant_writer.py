@@ -204,7 +204,7 @@ class ConsultantWriter:
         instructions_override: str | None = None,
     ) -> T:
         metrics = getattr(self, "metrics", None)
-        result = None
+        provider_response = None
         operation = operation_name or (
             "repair_full" if task.startswith("Repair only") else schema.__name__.lower()
         )
@@ -214,7 +214,7 @@ class ConsultantWriter:
             attempts = self.usage.setdefault("api_attempt_counts", {})
             attempts[operation] = attempts.get(operation, 0) + 1
             try:
-                result = await self.client.responses.parse(
+                provider_response = await self.client.responses.parse(
                     model=self.model,
                     instructions=(
                         instructions_override
@@ -237,17 +237,17 @@ class ConsultantWriter:
                     await metrics.finish(
                         *completed_metric,
                         "succeeded",
-                        result.usage.input_tokens if result.usage else None,
-                        result.usage.output_tokens if result.usage else None,
-                        getattr(result, "_request_id", None),
+                        provider_response.usage.input_tokens if provider_response.usage else None,
+                        provider_response.usage.output_tokens if provider_response.usage else None,
+                        getattr(provider_response, "_request_id", None),
                     )
                 log.info(
                     "consultant_model_call_completed operation=%s duration_seconds=%.1f "
                     "input_tokens=%s output_tokens=%s",
                     operation,
                     time.perf_counter() - started,
-                    result.usage.input_tokens if result.usage else 0,
-                    result.usage.output_tokens if result.usage else 0,
+                    provider_response.usage.input_tokens if provider_response.usage else 0,
+                    provider_response.usage.output_tokens if provider_response.usage else 0,
                 )
                 calls = self.usage.setdefault("api_call_counts", {})
                 calls[operation] = calls.get(operation, 0) + 1
@@ -255,8 +255,12 @@ class ConsultantWriter:
                     {
                         "operation": operation,
                         "seconds": round(time.perf_counter() - started, 3),
-                        "input_tokens": result.usage.input_tokens if result.usage else 0,
-                        "output_tokens": result.usage.output_tokens if result.usage else 0,
+                        "input_tokens": provider_response.usage.input_tokens
+                        if provider_response.usage
+                        else 0,
+                        "output_tokens": provider_response.usage.output_tokens
+                        if provider_response.usage
+                        else 0,
                     }
                 )
                 break
@@ -308,13 +312,13 @@ class ConsultantWriter:
                         *completed_metric, "failed", provider_request_id=provider_request_id(error)
                     )
                 raise
-        assert result is not None
-        if result.usage:
-            self.usage["input_tokens"] += result.usage.input_tokens
-            self.usage["output_tokens"] += result.usage.output_tokens
-        if result.output_parsed is None:
+        assert provider_response is not None
+        if provider_response.usage:
+            self.usage["input_tokens"] += provider_response.usage.input_tokens
+            self.usage["output_tokens"] += provider_response.usage.output_tokens
+        if provider_response.output_parsed is None:
             raise ModelOutputError("The model did not return complete structured content")
-        return result.output_parsed
+        return provider_response.output_parsed
 
     async def research(self, snapshot: dict[str, Any]) -> dict[str, Any]:
         """Retrieve public evidence only when a rewrite asks for sourced facts."""
@@ -427,10 +431,10 @@ class ConsultantWriter:
                 continue
             for content in getattr(item, "content", []):
                 for annotation in getattr(content, "annotations", []):
-                    data = (
+                    annotation_data = (
                         annotation.model_dump() if hasattr(annotation, "model_dump") else annotation
                     )
-                    citation = data.get("url_citation", data)
+                    citation = annotation_data.get("url_citation", annotation_data)
                     url = citation.get("url", "")
                     if (
                         urlparse(url).scheme in {"http", "https"}

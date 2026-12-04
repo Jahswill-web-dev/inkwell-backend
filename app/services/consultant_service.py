@@ -196,13 +196,13 @@ async def transcript(session: AsyncSession, interview: ConsultantInterview) -> I
 def effective_turns(
     turns: list[dict[str, Any]], corrections: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    result = []
+    effective_transcript_turns = []
     last_question = ""
-    for original in turns:
-        correction = corrections.get(original["item_id"], {})
+    for original_turn in turns:
+        correction = corrections.get(original_turn["item_id"], {})
         if correction.get("excluded"):
             continue
-        turn = {key: value for key, value in original.items() if key != "complete"}
+        turn = {key: value for key, value in original_turn.items() if key != "complete"}
         if correction.get("text") is not None:
             turn["text"] = correction["text"]
         if turn["speaker"] == "interviewer":
@@ -213,8 +213,8 @@ def effective_turns(
         ):
             continue
         if turn["text"].strip() and turn["text"] != "[Question skipped]":
-            result.append(turn)
-    return result
+            effective_transcript_turns.append(turn)
+    return effective_transcript_turns
 
 
 async def enqueue(
@@ -227,23 +227,23 @@ async def enqueue(
     request_kind: str = "generation",
 ) -> ConsultantGeneration:
     article = await owned_article(session, user.id, interview.article_id, lock=True)
-    existing = await session.scalar(
+    existing_generation = await session.scalar(
         select(ConsultantGeneration).where(
             ConsultantGeneration.article_id == article.id,
             ConsultantGeneration.request_key == request_key,
         )
     )
-    if existing:
-        return existing
-    running = await session.scalar(
+    if existing_generation:
+        return existing_generation
+    active_generation_id = await session.scalar(
         select(ConsultantGeneration.id).where(
             ConsultantGeneration.article_id == article.id,
             ConsultantGeneration.state.in_(["queued", "running"]),
         )
     )
-    if running:
+    if active_generation_id:
         raise fail("generation_running", "A draft is already being created. Please wait.")
-    records = (
+    article_interviews = (
         await session.scalars(
             select(ConsultantInterview)
             .where(ConsultantInterview.article_id == article.id)
@@ -251,25 +251,27 @@ async def enqueue(
         )
     ).all()
     turns: list[dict[str, Any]] = []
-    revisions: dict[str, int] = {}
-    for record in records:
-        source = await transcript(session, record)
+    transcript_revision_numbers: dict[str, int] = {}
+    for interview_record in article_interviews:
+        interview_transcript = await transcript(session, interview_record)
         # Namespace provider IDs across replacement sessions/interviews.
-        for turn in effective_turns(source.turns, record.corrections):
-            turn["item_id"] = f"{record.id}:{turn['item_id']}"
+        for turn in effective_turns(interview_transcript.turns, interview_record.corrections):
+            turn["item_id"] = f"{interview_record.id}:{turn['item_id']}"
             turns.append(turn)
-        revisions[str(record.id)] = record.revision
-    if not any(t["speaker"] == "participant" and len(t["text"].strip()) >= 10 for t in turns):
+        transcript_revision_numbers[str(interview_record.id)] = interview_record.revision
+    if not any(
+        turn["speaker"] == "participant" and len(turn["text"].strip()) >= 10 for turn in turns
+    ):
         raise fail(
             "interview_empty", "Add a little more about your idea before creating a draft.", 422
         )
-    if sum(len(t["text"]) for t in turns) > 300000:
+    if sum(len(turn["text"]) for turn in turns) > 300000:
         raise fail(
             "interview_too_long",
             "This interview is too long to draft safely. Exclude unrelated passages first.",
             422,
         )
-    current = await session.scalar(
+    current_draft = await session.scalar(
         select(ArticleDraft).where(ArticleDraft.article_id == article.id)
     )
     snapshot = {
@@ -281,11 +283,11 @@ async def enqueue(
             "length": article.target_length,
         },
         "turns": turns,
-        "transcript_revisions": revisions,
+        "transcript_revisions": transcript_revision_numbers,
         "instruction": instruction,
         "request_kind": request_kind,
-        "base_sections": current.sections if current else None,
-        "base_draft_updated_at": current.updated_at.isoformat() if current else None,
+        "base_sections": current_draft.sections if current_draft else None,
+        "base_draft_updated_at": current_draft.updated_at.isoformat() if current_draft else None,
     }
     job = ConsultantGeneration(
         article_id=article.id,

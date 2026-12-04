@@ -35,38 +35,57 @@ def text_leaves(node: dict[str, Any], path: list[int]) -> list[tuple[list[int], 
 
 
 def resolve_selection(sections: list[dict[str, Any]], targets: list[SelectionTarget]) -> str:
-    selected: list[str] = []
-    last_section = -1
+    selected_passages: list[str] = []
+    previous_section_index = -1
     for target in targets:
-        index = next(
-            (i for i, s in enumerate(sections) if str(s["id"]) == str(target.section_id)), -1
+        section_index = next(
+            (
+                section_index
+                for section_index, section in enumerate(sections)
+                if str(section["id"]) == str(target.section_id)
+            ),
+            -1,
         )
-        if index <= last_section:
+        if section_index <= previous_section_index:
             raise ValueError("Select sections once, in document order")
-        last_section = index
-        root = json.loads(sections[index]["editor_state"])["root"]
+        previous_section_index = section_index
+        root = json.loads(sections[section_index]["editor_state"])["root"]
         leaves = text_leaves(root, [])
-        start = next((i for i, (p, _) in enumerate(leaves) if p == target.start.path), -1)
-        end = next((i for i, (p, _) in enumerate(leaves) if p == target.end.path), -1)
-        if start < 0 or end < start:
+        start_leaf_index = next(
+            (
+                leaf_index
+                for leaf_index, (leaf_path, _) in enumerate(leaves)
+                if leaf_path == target.start.path
+            ),
+            -1,
+        )
+        end_leaf_index = next(
+            (
+                leaf_index
+                for leaf_index, (leaf_path, _) in enumerate(leaves)
+                if leaf_path == target.end.path
+            ),
+            -1,
+        )
+        if start_leaf_index < 0 or end_leaf_index < start_leaf_index:
             raise ValueError("The selected passage no longer exists")
-        parts: list[str] = []
+        passage_fragments: list[str] = []
         previous_block = target.start.path[0]
-        for i in range(start, end + 1):
-            path, text = leaves[i]
+        for leaf_index in range(start_leaf_index, end_leaf_index + 1):
+            path, text = leaves[leaf_index]
             if path[0] != previous_block:
-                parts.append("\n\n")
+                passage_fragments.append("\n\n")
             previous_block = path[0]
-            length = len(text.encode("utf-16-le")) // 2
-            parts.append(
+            text_utf16_length = len(text.encode("utf-16-le")) // 2
+            passage_fragments.append(
                 utf16_slice(
                     text,
-                    target.start.offset if i == start else 0,
-                    target.end.offset if i == end else length,
+                    target.start.offset if leaf_index == start_leaf_index else 0,
+                    target.end.offset if leaf_index == end_leaf_index else text_utf16_length,
                 )
             )
-        selected.append("".join(parts))
-    result = "\n\n".join(selected)
-    if not result.strip() or len(result) > 20000:
+        selected_passages.append("".join(passage_fragments))
+    selected_text = "\n\n".join(selected_passages)
+    if not selected_text.strip() or len(selected_text) > 20000:
         raise ValueError("Select between 1 and 20,000 characters")
-    return result
+    return selected_text

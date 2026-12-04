@@ -107,7 +107,7 @@ async def test_selection_endpoint_returns_a_versioned_response_without_changing_
     article = SimpleNamespace(id=uuid4(), working_title="An article")
     user = SimpleNamespace(id=uuid4())
     owned = AsyncMock(return_value=article)
-    monkeypatch.setattr("app.api.v1.consultant.svc.owned_article", owned)
+    monkeypatch.setattr("app.api.v1.consultant.consultant_service.owned_article", owned)
     parse = AsyncMock(
         return_value=SimpleNamespace(output_parsed=SelectionAIResult(text="A useful response"))
     )

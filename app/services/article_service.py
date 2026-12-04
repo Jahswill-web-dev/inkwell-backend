@@ -94,14 +94,14 @@ class ArticleService:
         await self.articles.delete(article)
 
     async def _default_workspace(self, user_id: UUID) -> Workspace:
-        result = await self.workspaces.get_default_for_user(user_id)
-        if result is None:
+        default_workspace = await self.workspaces.get_default_for_user(user_id)
+        if default_workspace is None:
             raise AppError(
                 status_code=404,
                 code="workspace_not_found",
                 message="The default workspace was not found",
             )
-        return result[0]
+        return default_workspace[0]
 
     async def _validate_client(self, client_id: UUID | None, workspace_id: UUID) -> None:
         if (

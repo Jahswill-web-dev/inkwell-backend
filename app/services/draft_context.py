@@ -71,16 +71,16 @@ def bounded_draft_text(sections: list[dict[str, Any]], selected_section_id: UUID
         str(section.get("id")): extract_lexical_text(section.get("editor_state"))
         for section in sections
     }
-    result = {selected_id: extracted.get(selected_id, "")[:SELECTED_TEXT_LIMIT]}
-    remaining = TOTAL_DRAFT_TEXT_LIMIT - len(result[selected_id])
+    bounded_section_texts = {selected_id: extracted.get(selected_id, "")[:SELECTED_TEXT_LIMIT]}
+    remaining = TOTAL_DRAFT_TEXT_LIMIT - len(bounded_section_texts[selected_id])
     for section in sections:
         section_id = str(section.get("id"))
         if section_id == selected_id:
             continue
         text = extracted[section_id][: min(OTHER_TEXT_LIMIT, remaining)]
-        result[section_id] = text
+        bounded_section_texts[section_id] = text
         remaining -= len(text)
-    return result
+    return bounded_section_texts
 
 
 def extract_lexical_text(editor_state: object) -> str:

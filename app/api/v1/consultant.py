@@ -48,7 +48,7 @@ from app.schemas.consultant import (
 from app.schemas.draft import ArticleDraftUpdate
 from app.schemas.interview_transcript import TranscriptTurn
 from app.schemas.realtime import VoiceSessionCreate
-from app.services import consultant_service as svc
+from app.services import consultant_service
 from app.services.consultant_ask_ai import section_text
 from app.services.consultant_findings import (
     anchor_findings,
@@ -88,14 +88,16 @@ async def _owned_active_finding(
 ) -> tuple[
     Article, ArticleDraft, ConsultantDraftFinding, dict[str, Any] | None, dict[str, Any] | None
 ]:
-    article = await svc.owned_article(db, user.id, article_id, lock=True)
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
     draft = await db.scalar(
         select(ArticleDraft).where(ArticleDraft.article_id == article.id).with_for_update()
     )
     if not draft:
-        raise svc.fail("draft_not_found", "Draft not found.", 404)
+        raise consultant_service.fail("draft_not_found", "Draft not found.", 404)
     if not _matches_version(request.headers.get("if-unmodified-since"), draft.updated_at):
-        raise svc.fail("draft_conflict", "This draft changed elsewhere. Reload before continuing.")
+        raise consultant_service.fail(
+            "draft_conflict", "This draft changed elsewhere. Reload before continuing."
+        )
     finding = await db.scalar(
         select(ConsultantDraftFinding).where(
             ConsultantDraftFinding.id == finding_id,
@@ -104,7 +106,7 @@ async def _owned_active_finding(
         )
     )
     if not finding:
-        raise svc.fail("finding_not_found", "Finding not found.", 404)
+        raise consultant_service.fail("finding_not_found", "Finding not found.", 404)
     try:
         section, paragraph, _, _ = locate_paragraph(
             draft.sections,
@@ -117,7 +119,7 @@ async def _owned_active_finding(
         finding.status, finding.resolution_reason = "resolved", "content_removed"
         if allow_removed:
             return article, draft, finding, None, None
-        raise svc.fail(
+        raise consultant_service.fail(
             "finding_content_removed", "That paragraph is no longer in the draft."
         ) from exc
     return article, draft, finding, section, paragraph
@@ -183,18 +185,20 @@ async def experience(user: CurrentUser, db: DB) -> dict[str, Any]:
 async def switch(
     payload: ExperienceInput, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, str]:
-    await svc.select_experience(db, user, payload.experience, request.app.state.settings)
+    await consultant_service.select_experience(
+        db, user, payload.experience, request.app.state.settings
+    )
     return {"experience": payload.experience}
 
 
 @router.get("/profile")
 async def get_profile(user: CurrentUser, db: DB) -> dict[str, Any]:
-    p = await svc.profile(db, user)
+    consultant_profile = await consultant_service.profile(db, user)
     return {
-        "display_name": p.display_name,
-        "specialty": p.specialty,
-        "audience": p.audience,
-        "onboarding_complete": p.onboarding_complete,
+        "display_name": consultant_profile.display_name,
+        "specialty": consultant_profile.specialty,
+        "audience": consultant_profile.audience,
+        "onboarding_complete": consultant_profile.onboarding_complete,
     }
 
 
@@ -202,17 +206,19 @@ async def get_profile(user: CurrentUser, db: DB) -> dict[str, Any]:
 async def put_profile(
     payload: ProfileInput, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, bool]:
-    await svc.experience_workspace(db, user, "consultant", request.app.state.settings)
-    p = await svc.profile(db, user)
+    await consultant_service.experience_workspace(
+        db, user, "consultant", request.app.state.settings
+    )
+    consultant_profile = await consultant_service.profile(db, user)
     for key, value in payload.model_dump().items():
-        setattr(p, key, value)
-    p.onboarding_complete = True
+        setattr(consultant_profile, key, value)
+    consultant_profile.onboarding_complete = True
     return {"saved": True}
 
 
 @router.get("/articles")
 async def articles(user: CurrentUser, db: DB, offset: int = 0, limit: int = 50) -> dict[str, Any]:
-    records = (
+    articles = (
         await db.scalars(
             select(Article)
             .where(Article.user_id == user.id, Article.experience == "consultant")
@@ -223,8 +229,13 @@ async def articles(user: CurrentUser, db: DB, offset: int = 0, limit: int = 50) 
     ).all()
     return {
         "items": [
-            {"id": a.id, "title": a.working_title, "status": a.status, "updated_at": a.updated_at}
-            for a in records
+            {
+                "id": article.id,
+                "title": article.working_title,
+                "status": article.status,
+                "updated_at": article.updated_at,
+            }
+            for article in articles
         ]
     }
 
@@ -233,41 +244,45 @@ async def articles(user: CurrentUser, db: DB, offset: int = 0, limit: int = 50) 
 async def create_article(
     payload: ConsultantArticleInput, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    workspace = await svc.experience_workspace(db, user, "consultant", request.app.state.settings)
-    p = await svc.profile(db, user)
-    a = Article(
+    workspace = await consultant_service.experience_workspace(
+        db, user, "consultant", request.app.state.settings
+    )
+    consultant_profile = await consultant_service.profile(db, user)
+    article = Article(
         user_id=user.id,
         workspace_id=workspace.id,
         experience="consultant",
         working_title=payload.title,
         notes=payload.description,
-        target_audience=[payload.audience or p.audience or "Readers interested in this topic"],
+        target_audience=[
+            payload.audience or consultant_profile.audience or "Readers interested in this topic"
+        ],
         article_goal="educate_with_practical_guidance",
         interview_method="self",
         content_type="blog_post",
         target_length=payload.length,
-        interviewee_name=p.display_name,
+        interviewee_name=consultant_profile.display_name,
         call_to_action=payload.takeaway,
     )
-    db.add(a)
+    db.add(article)
     await db.flush()
-    return {"id": a.id}
+    return {"id": article.id}
 
 
 @router.get("/articles/{article_id}")
 async def article_detail(article_id: UUID, user: CurrentUser, db: DB) -> dict[str, Any]:
-    a = await svc.owned_article(db, user.id, article_id)
+    article = await consultant_service.owned_article(db, user.id, article_id)
     interviews = (
         await db.scalars(
             select(ConsultantInterview)
-            .where(ConsultantInterview.article_id == a.id)
+            .where(ConsultantInterview.article_id == article.id)
             .order_by(ConsultantInterview.created_at)
         )
     ).all()
     jobs = (
         await db.scalars(
             select(ConsultantGeneration)
-            .where(ConsultantGeneration.article_id == a.id)
+            .where(ConsultantGeneration.article_id == article.id)
             .order_by(ConsultantGeneration.created_at.desc())
         )
     ).all()
@@ -275,7 +290,7 @@ async def article_detail(article_id: UUID, user: CurrentUser, db: DB) -> dict[st
         await db.scalars(
             select(ConsultantDraftRevision)
             .where(
-                ConsultantDraftRevision.article_id == a.id,
+                ConsultantDraftRevision.article_id == article.id,
                 ConsultantDraftRevision.kind == "proposal",
             )
             .order_by(ConsultantDraftRevision.created_at.desc())
@@ -288,101 +303,108 @@ async def article_detail(article_id: UUID, user: CurrentUser, db: DB) -> dict[st
             proposal_job = await db.get(ConsultantGeneration, revision.generation_id)
             if proposal_job:
                 proposal_jobs[revision.id] = proposal_job
-    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == a.id))
+    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article.id))
     return {
-        "id": a.id,
-        "title": a.working_title,
-        "description": a.notes,
-        "status": a.status,
-        "interviews": [{"id": i.id, "state": i.state} for i in interviews],
-        "job": svc.job_response(jobs[0]) if jobs else None,
+        "id": article.id,
+        "title": article.working_title,
+        "description": article.notes,
+        "status": article.status,
+        "interviews": [{"id": interview.id, "state": interview.state} for interview in interviews],
+        "job": consultant_service.job_response(jobs[0]) if jobs else None,
         "sections": draft.sections if draft else [],
         "draft_updated_at": draft.updated_at if draft else None,
         "findings": [],
         "open_finding_count": 0,
         "revisions": [
             {
-                "id": r.id,
-                "kind": r.kind,
-                "sections": r.sections,
-                "gaps": r.gaps,
-                "created_at": r.created_at,
+                "id": draft_revision.id,
+                "kind": draft_revision.kind,
+                "sections": draft_revision.sections,
+                "gaps": draft_revision.gaps,
+                "created_at": draft_revision.created_at,
                 "request": (
-                    proposal_jobs[r.id].snapshot.get("instruction", "")
-                    if proposal_jobs.get(r.id) else ""
+                    proposal_jobs[draft_revision.id].snapshot.get("instruction", "")
+                    if proposal_jobs.get(draft_revision.id)
+                    else ""
                 ),
                 "summary": (
-                    (proposal_jobs[r.id].candidate or {}).get("summary", "")
-                    if proposal_jobs.get(r.id) else ""
+                    (proposal_jobs[draft_revision.id].candidate or {}).get("summary", "")
+                    if proposal_jobs.get(draft_revision.id)
+                    else ""
                 ),
                 "sources": (
-                    proposal_jobs[r.id].snapshot.get("external_research", {}).get("sources", [])
-                    if proposal_jobs.get(r.id) else []
+                    proposal_jobs[draft_revision.id]
+                    .snapshot.get("external_research", {})
+                    .get("sources", [])
+                    if proposal_jobs.get(draft_revision.id)
+                    else []
                 ),
                 "findings": [],
             }
-            for r in revisions
+            for draft_revision in revisions
         ],
     }
 
 
 @router.post("/articles/{article_id}/interviews")
 async def start_interview(article_id: UUID, user: CurrentUser, db: DB) -> dict[str, Any]:
-    a = await svc.owned_article(db, user.id, article_id, lock=True)
-    running = await db.scalar(
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
+    active_generation_id = await db.scalar(
         select(ConsultantGeneration.id).where(
-            ConsultantGeneration.article_id == a.id,
+            ConsultantGeneration.article_id == article.id,
             ConsultantGeneration.state.in_(["queued", "running"]),
         )
     )
-    if running:
-        raise svc.fail(
+    if active_generation_id:
+        raise consultant_service.fail(
             "generation_running", "Wait for the current draft before starting a follow-up."
         )
-    record = await db.scalar(
+    interview = await db.scalar(
         select(ConsultantInterview)
-        .where(ConsultantInterview.article_id == a.id, ConsultantInterview.state != "completed")
+        .where(
+            ConsultantInterview.article_id == article.id, ConsultantInterview.state != "completed"
+        )
         .limit(1)
     )
-    if record is None:
-        record = ConsultantInterview(
-            article_id=a.id,
+    if interview is None:
+        interview = ConsultantInterview(
+            article_id=article.id,
             user_id=user.id,
             questions=[
                 {"id": str(index), "text": goal}
-                for index, goal in enumerate(svc.COVERAGE_GOALS)
+                for index, goal in enumerate(consultant_service.COVERAGE_GOALS)
             ],
         )
-        db.add(record)
+        db.add(interview)
         await db.flush()
-    await svc.transcript(db, record)
-    a.status = "interview_in_progress"
-    return {"id": record.id}
+    await consultant_service.transcript(db, interview)
+    article.status = "interview_in_progress"
+    return {"id": interview.id}
 
 
 @router.get("/interviews/{interview_id}")
 async def get_interview(interview_id: UUID, user: CurrentUser, db: DB) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id)
-    t = await svc.transcript(db, i)
-    a = await svc.owned_article(db, user.id, i.article_id)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id)
+    transcript = await consultant_service.transcript(db, interview)
+    article = await consultant_service.owned_article(db, user.id, interview.article_id)
     return {
-        "id": i.id,
-        "article_id": i.article_id,
-        "title": a.working_title,
-        "description": a.notes,
-        "state": i.state,
-        "voice_phase": i.voice_phase,
-        "questions": i.questions,
-        "turns": t.turns,
-        "corrections": i.corrections,
-        **question_state(i).model_dump(mode="json"),
+        "id": interview.id,
+        "article_id": interview.article_id,
+        "title": article.working_title,
+        "description": article.notes,
+        "state": interview.state,
+        "voice_phase": interview.voice_phase,
+        "questions": interview.questions,
+        "turns": transcript.turns,
+        "corrections": interview.corrections,
+        **question_state(interview).model_dump(mode="json"),
     }
 
 
 @router.get("/interviews/{interview_id}/current-question", response_model=VoiceQuestionState)
 async def get_current_question(interview_id: UUID, user: CurrentUser, db: DB) -> VoiceQuestionState:
-    i = await svc.owned_interview(db, user.id, interview_id)
-    return question_state(i)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id)
+    return question_state(interview)
 
 
 @router.post(
@@ -393,26 +415,26 @@ async def question_delivery(
     interview_id: UUID, session_id: UUID, question_id: UUID,
     payload: VoiceQuestionDelivery, user: CurrentUser, db: DB,
 ) -> VoiceQuestionState:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
     voice = await db.scalar(select(VoiceSession).where(
-        VoiceSession.id == session_id, VoiceSession.consultant_interview_id == i.id,
+        VoiceSession.id == session_id, VoiceSession.consultant_interview_id == interview.id,
     ))
     if voice is None:
-        raise svc.fail("voice_session_not_found", "Voice session not found.", 404)
-    t = await svc.transcript(db, i)
-    return acknowledge_question(i, voice, question_id, payload, t.turns)
+        raise consultant_service.fail("voice_session_not_found", "Voice session not found.", 404)
+    transcript = await consultant_service.transcript(db, interview)
+    return acknowledge_question(interview, voice, question_id, payload, transcript.turns)
 
 
 @router.post("/interviews/{interview_id}/transcript")
 async def append_turns(
     interview_id: UUID, payload: TurnsInput, user: CurrentUser, db: DB
 ) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    t = await svc.transcript(db, i)
-    existing = {x["item_id"] for x in t.turns}
-    new = [x for x in payload.turns if x.item_id not in existing]
-    if i.state == "completed" and new:
-        raise svc.fail(
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    transcript = await consultant_service.transcript(db, interview)
+    existing_turn_ids = {x["item_id"] for x in transcript.turns}
+    new = [x for x in payload.turns if x.item_id not in existing_turn_ids]
+    if interview.state == "completed" and new:
+        raise consultant_service.fail(
             "interview_finalized", "This interview has finished. Start a follow-up to add detail."
         )
     for turn in new:
@@ -420,48 +442,51 @@ async def append_turns(
             owner = await db.scalar(
                 select(VoiceSession.id).where(
                     VoiceSession.id == turn.voice_session_id,
-                    VoiceSession.consultant_interview_id == i.id,
+                    VoiceSession.consultant_interview_id == interview.id,
                 )
             )
             if not owner:
-                raise svc.fail(
+                raise consultant_service.fail(
                     "voice_session_mismatch",
                     "Voice session does not belong to this interview.",
                     422,
                 )
-        if turn.item_id not in existing:
-            t.turns = [*t.turns, turn.model_dump(mode="json", exclude_none=True)]
-            existing.add(turn.item_id)
-    return {"id": t.id, "saved": True}
+        if turn.item_id not in existing_turn_ids:
+            transcript.turns = [*transcript.turns, turn.model_dump(mode="json", exclude_none=True)]
+            existing_turn_ids.add(turn.item_id)
+    return {"id": transcript.id, "saved": True}
 
 
 @router.put("/interviews/{interview_id}/corrections")
 async def corrections(
     interview_id: UUID, payload: CorrectionsInput, user: CurrentUser, db: DB
 ) -> dict[str, bool]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    await svc.owned_article(db, user.id, i.article_id, lock=True)
-    t = await svc.transcript(db, i)
-    ids = {turn["item_id"] for turn in t.turns}
-    if not set(payload.corrections).issubset(ids):
-        raise svc.fail("invalid_turn", "Unknown transcript turn.", 422)
-    i.corrections = {
-        **i.corrections,
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    await consultant_service.owned_article(db, user.id, interview.article_id, lock=True)
+    transcript = await consultant_service.transcript(db, interview)
+    transcript_turn_ids = {turn["item_id"] for turn in transcript.turns}
+    if not set(payload.corrections).issubset(transcript_turn_ids):
+        raise consultant_service.fail("invalid_turn", "Unknown transcript turn.", 422)
+    interview.corrections = {
+        **interview.corrections,
         **{key: value.model_dump() for key, value in payload.corrections.items()},
     }
-    i.revision += 1
+    interview.revision += 1
     return {"saved": True}
 
 
 @router.post("/interviews/{interview_id}/pause")
 async def pause(interview_id: UUID, user: CurrentUser, db: DB) -> dict[str, bool]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    if i.state != "completed":
-        i.state = "paused"
-        clear_pending_question(i)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    if interview.state != "completed":
+        interview.state = "paused"
+        clear_pending_question(interview)
         await db.execute(
             update(VoiceSession)
-            .where(VoiceSession.consultant_interview_id == i.id, VoiceSession.status == "connected")
+            .where(
+                VoiceSession.consultant_interview_id == interview.id,
+                VoiceSession.status == "connected",
+            )
             .values(status="paused", ended_at=datetime.now(UTC))
         )
     return {"saved": True}
@@ -469,28 +494,37 @@ async def pause(interview_id: UUID, user: CurrentUser, db: DB) -> dict[str, bool
 
 @router.post("/interviews/{interview_id}/finish")
 async def finish(interview_id: UUID, user: CurrentUser, db: DB, request: Request) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    job = await svc.enqueue(db, user, i, request.app.state.settings, f"finish:{i.id}")
-    i.state = "completed"
-    clear_pending_question(i)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    job = await consultant_service.enqueue(
+        db, user, interview, request.app.state.settings, f"finish:{interview.id}"
+    )
+    interview.state = "completed"
+    clear_pending_question(interview)
     await db.execute(
         update(VoiceSession)
-        .where(VoiceSession.consultant_interview_id == i.id)
+        .where(VoiceSession.consultant_interview_id == interview.id)
         .values(status="completed", ended_at=datetime.now(UTC))
     )
-    return svc.job_response(job)
+    return consultant_service.job_response(job)
 
 
 @router.post("/interviews/{interview_id}/generate")
 async def regenerate(
     interview_id: UUID, payload: GenerateInput, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    if i.state != "completed":
-        raise svc.fail("interview_not_finished", "Finish the interview before regenerating.")
-    return svc.job_response(
-        await svc.enqueue(
-            db, user, i, request.app.state.settings, payload.request_key, payload.instruction
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    if interview.state != "completed":
+        raise consultant_service.fail(
+            "interview_not_finished", "Finish the interview before regenerating."
+        )
+    return consultant_service.job_response(
+        await consultant_service.enqueue(
+            db,
+            user,
+            interview,
+            request.app.state.settings,
+            payload.request_key,
+            payload.instruction,
         )
     )
 
@@ -499,12 +533,14 @@ async def regenerate(
 async def request_article_change(
     article_id: UUID, payload: ArticleAIRequest, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    article = await svc.owned_article(db, user.id, article_id, lock=True)
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
     draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article.id))
     if draft is None:
-        raise svc.fail("draft_missing", "Create a draft before asking AI to change it.", 422)
+        raise consultant_service.fail(
+            "draft_missing", "Create a draft before asking AI to change it.", 422
+        )
     if not _matches_version(request.headers.get("if-unmodified-since"), draft.updated_at):
-        raise svc.fail(
+        raise consultant_service.fail(
             "draft_conflict", "This draft changed elsewhere. Reload before requesting a change."
         )
     interview = await db.scalar(
@@ -516,10 +552,10 @@ async def request_article_change(
         .order_by(ConsultantInterview.created_at.desc())
     )
     if interview is None:
-        raise svc.fail(
+        raise consultant_service.fail(
             "interview_not_finished", "Finish an interview before asking AI to edit.", 422
         )
-    return svc.job_response(await svc.enqueue(
+    return consultant_service.job_response(await consultant_service.enqueue(
         db, user, interview, request.app.state.settings,
         payload.request_key, payload.instruction, request_kind="ask_ai",
     ))
@@ -529,25 +565,29 @@ async def request_article_change(
 async def request_selection_change(
     article_id: UUID, payload: SelectionAIRequest, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    article = await svc.owned_article(db, user.id, article_id)
+    article = await consultant_service.owned_article(db, user.id, article_id)
     draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article.id))
     if draft is None or not _matches_version(
         request.headers.get("if-unmodified-since"), draft.updated_at
     ):
-        raise svc.fail("draft_conflict", "Save or reload your draft before asking AI.")
+        raise consultant_service.fail(
+            "draft_conflict", "Save or reload your draft before asking AI."
+        )
     try:
         selected = resolve_selection(draft.sections, payload.targets)
     except (ValueError, KeyError, TypeError) as exc:
-        raise svc.fail("selection_invalid", "Select the passage again and retry.", 422) from exc
-    version = draft.updated_at.isoformat()
-    source: dict[str, Any] = {
+        raise consultant_service.fail(
+            "selection_invalid", "Select the passage again and retry.", 422
+        ) from exc
+    requested_draft_version = draft.updated_at.isoformat()
+    selection_context: dict[str, Any] = {
         "title": article.working_title,
         "selected_text": selected,
         "request": payload.instruction,
         "mode": payload.mode,
     }
     selected_ids = {str(target.section_id) for target in payload.targets}
-    source["context"] = [
+    selection_context["context"] = [
         {"heading": section["title"], "text": section_text(section)[:4000]}
         for section in draft.sections if str(section["id"]) in selected_ids
     ][:5]
@@ -556,7 +596,9 @@ async def request_selection_change(
     await db.rollback()
     settings = request.app.state.settings
     if settings.openai_api_key is None:
-        raise svc.fail("ai_unavailable", "The writing assistant is not configured.", 503)
+        raise consultant_service.fail(
+            "ai_unavailable", "The writing assistant is not configured.", 503
+        )
     try:
         async with AsyncOpenAI(
             api_key=settings.openai_api_key.get_secret_value(), timeout=60, max_retries=0
@@ -572,7 +614,7 @@ async def request_selection_change(
                     "Preserve the author's meaning and voice. Do not invent facts, statistics, "
                     "sources or quotations. Use plain text and paragraph breaks."
                 ),
-                input=source_json(source),
+                input=source_json(selection_context),
                 text_format=SelectionAIResult,
                 max_output_tokens=5000,
                 store=False,
@@ -581,15 +623,19 @@ async def request_selection_change(
         if result is None:
             raise ValueError("Incomplete selection response")
     except Exception as exc:
-        raise svc.fail(
+        raise consultant_service.fail(
             "selection_ai_unavailable", "We couldn't prepare a response. Please try again.", 502
         ) from exc
     # A response belongs only to the draft version it was requested against.
-    await svc.owned_article(db, user_id, article_id)
-    current = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article_id))
-    if current is None or current.updated_at.isoformat() != version:
-        raise svc.fail("draft_conflict", "Your draft changed. Select the passage and retry.")
-    return {"mode": payload.mode, "text": result.text, "target_version": version}
+    await consultant_service.owned_article(db, user_id, article_id)
+    current_draft = await db.scalar(
+        select(ArticleDraft).where(ArticleDraft.article_id == article_id)
+    )
+    if current_draft is None or current_draft.updated_at.isoformat() != requested_draft_version:
+        raise consultant_service.fail(
+            "draft_conflict", "Your draft changed. Select the passage and retry."
+        )
+    return {"mode": payload.mode, "text": result.text, "target_version": requested_draft_version}
 
 
 @router.post("/jobs/{job_id}/retry")
@@ -598,8 +644,8 @@ async def retry(job_id: UUID, user: CurrentUser, db: DB) -> dict[str, Any]:
         select(ConsultantGeneration).where(ConsultantGeneration.id == job_id).with_for_update()
     )
     if not job:
-        raise svc.fail("job_not_found", "Generation not found.", 404)
-    await svc.owned_article(db, user.id, job.article_id, lock=True)
+        raise consultant_service.fail("job_not_found", "Generation not found.", 404)
+    await consultant_service.owned_article(db, user.id, job.article_id, lock=True)
     if job.state == "failed":
         running = await db.scalar(
             select(ConsultantGeneration.id).where(
@@ -608,69 +654,77 @@ async def retry(job_id: UUID, user: CurrentUser, db: DB) -> dict[str, Any]:
             )
         )
         if running:
-            raise svc.fail("generation_running", "Another draft is being generated.")
+            raise consultant_service.fail("generation_running", "Another draft is being generated.")
         job.state, job.error, job.attempts = "queued", None, 0
         # Regenerate from the immutable transcript snapshot instead of checking
         # the same failed candidate again.
         job.candidate = None
         job.stage = "plan" if job.snapshot.get("request_kind") == "ask_ai" else "write"
-    return svc.job_response(job)
+    return consultant_service.job_response(job)
 
 
 @router.post("/interviews/{interview_id}/voice/session")
 async def voice_session(
     interview_id: UUID, payload: VoiceSessionCreate, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    if i.state == "completed":
-        raise svc.fail("interview_finalized", "Start a follow-up interview to record more.")
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    if interview.state == "completed":
+        raise consultant_service.fail(
+            "interview_finalized", "Start a follow-up interview to record more."
+        )
     if not payload.sdp:
-        raise svc.fail("voice_sdp_required", "An SDP offer is required.", 422)
-    a = await svc.owned_article(db, user.id, i.article_id)
-    p = await svc.profile(db, user)
-    t = await svc.transcript(db, i)
-    i.state = "active"
-    clear_pending_question(i)
+        raise consultant_service.fail("voice_sdp_required", "An SDP offer is required.", 422)
+    article = await consultant_service.owned_article(db, user.id, interview.article_id)
+    consultant_profile = await consultant_service.profile(db, user)
+    transcript = await consultant_service.transcript(db, interview)
+    interview.state = "active"
+    clear_pending_question(interview)
     await db.execute(
         update(VoiceSession)
         .where(
-            VoiceSession.consultant_interview_id == i.id,
+            VoiceSession.consultant_interview_id == interview.id,
             VoiceSession.status == "connected",
         )
         .values(status="paused", ended_at=datetime.now(UTC))
     )
     context = ConsultantVoiceContext(
-        p.display_name, a.working_title, a.notes, a.target_audience, i.questions
+        consultant_profile.display_name,
+        article.working_title,
+        article.notes,
+        article.target_audience,
+        interview.questions,
     )
     record = VoiceSession(
-        consultant_interview_id=i.id,
+        consultant_interview_id=interview.id,
         provider="openai_live",
         status="connected",
         started_at=datetime.now(UTC),
     )
     db.add(record)
     await db.flush()
-    factory = request.app.state.session_factory
-    voice_id, interview_uuid = record.id, i.id
+    session_factory = request.app.state.session_factory
+    voice_session_id, interview_id = record.id, interview.id
 
     async def on_question(call_id: str, payload: VoiceQuestionInput) -> VoiceQuestion:
-        return await register_session_question(factory, interview_uuid, voice_id, call_id, payload)
+        return await register_session_question(
+            session_factory, interview_id, voice_session_id, call_id, payload
+        )
 
-    result = await OpenAIRealtimeService(request.app.state.settings).create_call(
+    voice_call = await OpenAIRealtimeService(request.app.state.settings).create_call(
         sdp=payload.sdp,
         interview=context,
         previous_turns=[
             TranscriptTurn.model_validate(turn)
-            for turn in svc.effective_turns(t.turns, i.corrections)
+            for turn in consultant_service.effective_turns(transcript.turns, interview.corrections)
         ],
         on_question=on_question,
     )
-    record.external_session_id = result.external_session_id
+    record.external_session_id = voice_call.external_session_id
     return {
         "provider": "openai_live",
         "transport": "openai_webrtc",
         "session_id": record.id,
-        "sdp": result.sdp,
+        "sdp": voice_call.sdp,
     }
 
 
@@ -684,7 +738,7 @@ async def voice_completion_approval(
     user: CurrentUser,
     db: DB,
 ) -> dict[str, Any]:
-    interview = await svc.owned_interview(db, user.id, interview_id, lock=True)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
     session = await db.scalar(
         select(VoiceSession).where(
             VoiceSession.id == session_id,
@@ -692,7 +746,7 @@ async def voice_completion_approval(
         )
     )
     if session is None:
-        raise svc.fail("voice_session_not_found", "Voice session not found.", 404)
+        raise consultant_service.fail("voice_session_not_found", "Voice session not found.", 404)
     return {
         "approved": True,
         "reason": payload.reason,
@@ -708,7 +762,7 @@ async def voice_completion_status(
     user: CurrentUser,
     db: DB,
 ) -> dict[str, Any]:
-    interview = await svc.owned_interview(db, user.id, interview_id)
+    interview = await consultant_service.owned_interview(db, user.id, interview_id)
     session = await db.scalar(
         select(VoiceSession).where(
             VoiceSession.id == session_id,
@@ -716,7 +770,7 @@ async def voice_completion_status(
         )
     )
     if session is None:
-        raise svc.fail("voice_session_not_found", "Voice session not found.", 404)
+        raise consultant_service.fail("voice_session_not_found", "Voice session not found.", 404)
     return {
         "approved": False,
         "reason": None,
@@ -727,34 +781,36 @@ async def voice_completion_status(
 async def answer(
     interview_id: UUID, payload: TypedAnswer, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, Any]:
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    t = await svc.transcript(db, i)
-    if i.state == "completed":
-        raise svc.fail("interview_finalized", "This interview is complete.")
-    i.state = "active"
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    transcript = await consultant_service.transcript(db, interview)
+    if interview.state == "completed":
+        raise consultant_service.fail("interview_finalized", "This interview is complete.")
+    interview.state = "active"
     response_id = f"reply:{payload.item_id}"
-    existing_reply = next((turn for turn in t.turns if turn["item_id"] == response_id), None)
+    existing_reply = next(
+        (turn for turn in transcript.turns if turn["item_id"] == response_id), None
+    )
     if existing_reply:
         return {"saved": True, "complete": existing_reply.get("complete", False)}
     final_question_active = bool(
-        t.turns
-        and t.turns[-1].get("speaker") == "interviewer"
-        and svc.is_final_contribution_question(t.turns[-1].get("text", ""))
+        transcript.turns
+        and transcript.turns[-1].get("speaker") == "interviewer"
+        and consultant_service.is_final_contribution_question(transcript.turns[-1].get("text", ""))
     )
     settings = request.app.state.settings
     if settings.openai_api_key is None:
-        raise svc.fail("ai_unavailable", "The interviewer is not configured.", 503)
-    if not t.turns:
-        t.turns = [
+        raise consultant_service.fail("ai_unavailable", "The interviewer is not configured.", 503)
+    if not transcript.turns:
+        transcript.turns = [
             {
                 "item_id": "opening",
                 "speaker": "interviewer",
-                "text": svc.TYPED_QUESTIONS[0],
+                "text": consultant_service.TYPED_QUESTIONS[0],
             }
         ]
-    if not any(turn["item_id"] == payload.item_id for turn in t.turns):
-        t.turns = [
-            *t.turns,
+    if not any(turn["item_id"] == payload.item_id for turn in transcript.turns):
+        transcript.turns = [
+            *transcript.turns,
             {
                 "item_id": payload.item_id,
                 "speaker": "participant",
@@ -763,14 +819,14 @@ async def answer(
         ]
     # Persist the answer before the provider call; a failed follow-up must not lose it.
     await db.commit()
-    if final_question_active or svc.is_explicit_finish(payload.text):
-        closing, complete = svc.typed_reply(
+    if final_question_active or consultant_service.is_explicit_finish(payload.text):
+        closing, complete = consultant_service.typed_reply(
             final_question_active=final_question_active,
             answer=payload.text,
         )
-        t = await svc.transcript(db, i)
-        t.turns = [
-            *t.turns,
+        transcript = await consultant_service.transcript(db, interview)
+        transcript.turns = [
+            *transcript.turns,
             {
                 "item_id": response_id,
                 "speaker": "interviewer",
@@ -779,7 +835,7 @@ async def answer(
             },
         ]
         return {"saved": True, "complete": complete}
-    a = await svc.owned_article(db, user.id, i.article_id)
+    article = await consultant_service.owned_article(db, user.id, interview.article_id)
     try:
         async with AsyncOpenAI(
             api_key=settings.openai_api_key.get_secret_value(), timeout=45
@@ -794,35 +850,43 @@ async def answer(
                     "application completes after the final answer. "
                     "Skipped questions are not source facts."
                 ),
-                input=source_json({"article": a.notes, "title": a.working_title, "turns": t.turns}),
+                input=source_json(
+                    {
+                        "article": article.notes,
+                        "title": article.working_title,
+                        "turns": transcript.turns,
+                    }
+                ),
                 text_format=NextQuestion,
                 reasoning={"effort": settings.openai_reasoning_effort},
                 store=False,
             )
     except Exception as exc:
-        raise svc.fail(
+        raise consultant_service.fail(
             "interviewer_unavailable",
             "Your answer is saved. Retry to continue, or finish the interview.",
             502,
         ) from exc
-    result = response.output_parsed
-    if not result:
-        raise svc.fail(
+    next_question = response.output_parsed
+    if not next_question:
+        raise consultant_service.fail(
             "interviewer_unavailable",
             "Your answer is saved. Please retry or finish the interview.",
             502,
         )
-    i = await svc.owned_interview(db, user.id, interview_id, lock=True)
-    t = await svc.transcript(db, i)
-    next_question, complete = svc.typed_reply(
+    interview = await consultant_service.owned_interview(db, user.id, interview_id, lock=True)
+    transcript = await consultant_service.transcript(db, interview)
+    next_question, complete = consultant_service.typed_reply(
         final_question_active=False,
         answer=payload.text,
-        proposed_question=result.question,
-        proposed_complete=result.complete,
+        proposed_question=next_question.question,
+        proposed_complete=next_question.complete,
     )
-    if i.state != "completed" and not any(turn["item_id"] == response_id for turn in t.turns):
-        t.turns = [
-            *t.turns,
+    if interview.state != "completed" and not any(
+        turn["item_id"] == response_id for turn in transcript.turns
+    ):
+        transcript.turns = [
+            *transcript.turns,
             {
                 "item_id": response_id,
                 "speaker": "interviewer",
@@ -837,12 +901,16 @@ async def answer(
 async def save_draft(
     article_id: UUID, payload: ArticleDraftUpdate, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, bool]:
-    a = await svc.owned_article(db, user.id, article_id, lock=True)
-    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == a.id))
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
+    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article.id))
     expected = request.headers.get("if-unmodified-since")
     if draft and not _matches_version(expected, draft.updated_at):
-        raise svc.fail("draft_conflict", "This draft changed elsewhere. Reload before saving.")
-    await svc.save_draft(db, a, [s.model_dump(mode="json") for s in payload.sections])
+        raise consultant_service.fail(
+            "draft_conflict", "This draft changed elsewhere. Reload before saving."
+        )
+    await consultant_service.save_draft(
+        db, article, [section.model_dump(mode="json") for section in payload.sections]
+    )
     return {"saved": True}
 
 
@@ -908,7 +976,9 @@ async def apply_finding_repair(
     request: Request,
 ) -> dict[str, Any]:
     if not payload.replacement_paragraph:
-        raise svc.fail("replacement_required", "Approve a replacement before applying it.", 422)
+        raise consultant_service.fail(
+            "replacement_required", "Approve a replacement before applying it.", 422
+        )
     article, draft, finding, section, paragraph = await _owned_active_finding(
         db, user, article_id, finding_id, request
     )
@@ -999,42 +1069,44 @@ async def recheck_finding(
 async def apply_revision(
     article_id: UUID, revision_id: UUID, user: CurrentUser, db: DB, request: Request
 ) -> dict[str, bool]:
-    a = await svc.owned_article(db, user.id, article_id, lock=True)
-    r = await db.scalar(
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
+    draft_revision = await db.scalar(
         select(ConsultantDraftRevision).where(
             ConsultantDraftRevision.id == revision_id,
-            ConsultantDraftRevision.article_id == a.id,
+            ConsultantDraftRevision.article_id == article.id,
             ConsultantDraftRevision.kind == "proposal",
         )
     )
-    if not r:
-        raise svc.fail("revision_not_found", "Revision not found.", 404)
-    if r.generation_id:
-        source_job = await db.get(ConsultantGeneration, r.generation_id)
+    if not draft_revision:
+        raise consultant_service.fail("revision_not_found", "Revision not found.", 404)
+    if draft_revision.generation_id:
+        source_job = await db.get(ConsultantGeneration, draft_revision.generation_id)
         current_interviews = (
             await db.scalars(
-                select(ConsultantInterview).where(ConsultantInterview.article_id == a.id)
+                select(ConsultantInterview).where(ConsultantInterview.article_id == article.id)
             )
         ).all()
         if source_job and any(
-            source_job.snapshot["transcript_revisions"].get(str(i.id)) != i.revision
-            for i in current_interviews
+            source_job.snapshot["transcript_revisions"].get(str(interview.id)) != interview.revision
+            for interview in current_interviews
         ):
-            raise svc.fail(
+            raise consultant_service.fail(
                 "stale_proposal",
                 "The interview changed after this proposal. Generate an updated draft first.",
             )
-    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == a.id))
+    draft = await db.scalar(select(ArticleDraft).where(ArticleDraft.article_id == article.id))
     if draft and not _matches_version(request.headers.get("if-unmodified-since"), draft.updated_at):
-        raise svc.fail("draft_conflict", "This draft changed elsewhere. Reload before applying.")
-    if r.generation_id and source_job:
+        raise consultant_service.fail(
+            "draft_conflict", "This draft changed elsewhere. Reload before applying."
+        )
+    if draft_revision.generation_id and source_job:
         base_version = source_job.snapshot.get("base_draft_updated_at")
         if base_version and (draft is None or draft.updated_at.isoformat() != base_version):
-            raise svc.fail(
+            raise consultant_service.fail(
                 "stale_proposal",
                 "This draft changed after the suggestion was requested. Generate a new preview.",
             )
-    await svc.save_draft(db, a, r.sections)
+    await consultant_service.save_draft(db, article, draft_revision.sections)
     return {"saved": True}
 
 
@@ -1042,7 +1114,7 @@ async def apply_revision(
 async def reject_revision(
     article_id: UUID, revision_id: UUID, user: CurrentUser, db: DB
 ) -> dict[str, bool]:
-    article = await svc.owned_article(db, user.id, article_id, lock=True)
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
     await db.execute(delete(ConsultantDraftRevision).where(
         ConsultantDraftRevision.id == revision_id,
         ConsultantDraftRevision.article_id == article.id,
@@ -1055,16 +1127,16 @@ async def reject_revision(
 async def update_details(
     article_id: UUID, payload: ArticleDetailsInput, user: CurrentUser, db: DB
 ) -> dict[str, bool]:
-    a = await svc.owned_article(db, user.id, article_id, lock=True)
-    running = await db.scalar(
+    article = await consultant_service.owned_article(db, user.id, article_id, lock=True)
+    active_generation_id = await db.scalar(
         select(ConsultantGeneration.id).where(
-            ConsultantGeneration.article_id == a.id,
+            ConsultantGeneration.article_id == article.id,
             ConsultantGeneration.state.in_(["queued", "running"]),
         )
     )
-    if running:
-        raise svc.fail(
+    if active_generation_id:
+        raise consultant_service.fail(
             "generation_running", "Wait for the current draft before editing article details."
         )
-    a.working_title, a.notes = payload.title, payload.description
+    article.working_title, article.notes = payload.title, payload.description
     return {"saved": True}

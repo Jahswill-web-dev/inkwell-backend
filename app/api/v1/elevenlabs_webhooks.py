@@ -39,15 +39,15 @@ async def receive_elevenlabs_webhook(
         ) from exc
     if not isinstance(event, dict) or event.get("type") != "post_call_transcription":
         return {"received": True}
-    data = event.get("data")
-    if not isinstance(data, dict):
+    conversation_payload = event.get("data")
+    if not isinstance(conversation_payload, dict):
         raise AppError(
             status_code=422,
             code="invalid_webhook_payload",
             message="The webhook payload was invalid",
         )
-    conversation_id = data.get("conversation_id")
-    transcript = data.get("transcript")
+    conversation_id = conversation_payload.get("conversation_id")
+    transcript = conversation_payload.get("transcript")
     if not isinstance(conversation_id, str) or not isinstance(transcript, list):
         raise AppError(
             status_code=422,
@@ -62,7 +62,7 @@ async def receive_elevenlabs_webhook(
     _, changed, invitation_token = await service.reconcile_elevenlabs_transcript(
         external_session_id=conversation_id,
         provider_turns=[item for item in transcript if isinstance(item, dict)],
-        provider_metadata=_provider_metadata(data),
+        provider_metadata=_provider_metadata(conversation_payload),
     )
     if changed and invitation_token:
         await service.finalize(token=invitation_token)
