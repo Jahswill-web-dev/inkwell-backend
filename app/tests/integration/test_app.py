@@ -59,12 +59,6 @@ def test_openapi_contains_health_and_authentication_endpoints(client: TestClient
     assert "/api/v1/articles/{article_id}/draft/sections/{section_id}/talking-points" in paths
     direct_draft = "/api/v1/articles/{article_id}/draft/sections/{section_id}/generate"
     assert direct_draft in paths
-    interview_base = "/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews"
-    assert interview_base in paths
-    assert f"{interview_base}/latest" in paths
-    assert f"{interview_base}/{{interview_id}}" in paths
-    assert f"{interview_base}/{{interview_id}}/answers" in paths
-    assert f"{interview_base}/{{interview_id}}/generate" in paths
     # These routes remain required as additional product endpoints are added.
     assert {
         "/api/v1/articles",
@@ -74,14 +68,6 @@ def test_openapi_contains_health_and_authentication_endpoints(client: TestClient
         "/api/v1/articles/{article_id}/draft",
         "/api/v1/articles/{article_id}/draft/sections/{section_id}/talking-points",
         direct_draft,
-        interview_base,
-        f"{interview_base}/latest",
-        f"{interview_base}/{{interview_id}}",
-        f"{interview_base}/{{interview_id}}/answers",
-        f"{interview_base}/{{interview_id}}/generate",
-        "/api/v1/articles/{article_id}/invitations",
-        "/api/v1/articles/{article_id}/invitations/{invitation_id}",
-        "/api/v1/interviews/{token}",
         "/api/v1/auth/login",
         "/api/v1/auth/me",
         "/api/v1/auth/register",

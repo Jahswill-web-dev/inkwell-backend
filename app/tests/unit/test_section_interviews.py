@@ -17,7 +17,6 @@ from app.schemas.section_interview import (
 )
 from app.services.ai_service import BriefProviderResponseError
 from app.services.section_interview_ai import VertexGeminiSectionInterviewGenerator
-from app.services.section_interview_service import context_fingerprint
 
 
 def generator_without_client() -> VertexGeminiSectionInterviewGenerator:
@@ -157,16 +156,6 @@ def test_generated_question_rejects_long_guidance_but_legacy_response_remains_re
     )
     assert len(legacy.question) > 120
     assert legacy.answer_guidance is not None and len(legacy.answer_guidance) > 80
-
-
-def test_context_fingerprint_is_deterministic_and_sensitive() -> None:
-    first = {"article": {"title": "Title", "audiences": ["One", "Two"]}}
-    reordered = {"article": {"audiences": ["One", "Two"], "title": "Title"}}
-
-    assert context_fingerprint(first) == context_fingerprint(reordered)
-    assert context_fingerprint(first) != context_fingerprint(
-        {"article": {"title": "Changed", "audiences": ["One", "Two"]}}
-    )
 
 
 def test_provider_parses_both_structured_responses() -> None:

@@ -404,11 +404,6 @@ allows `http://localhost:3000`.
 | `PATCH` | `/api/v1/articles/{article_id}/draft` | Bearer token | `200 OK` | Replace a draft's ordered sections |
 | `POST` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/talking-points` | Bearer token | `200 OK` | Generate transient talking points for a draft section |
 | `POST` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/generate` | Bearer token | `200 OK` | Generate a transient complete section draft |
-| `POST` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews` | Bearer token | `200 OK` | Generate and persist section interview questions |
-| `GET` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/latest` | Bearer token | `200 OK` | Retrieve the latest section interview |
-| `GET` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}` | Bearer token | `200 OK` | Retrieve a specific section interview |
-| `PATCH` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}/answers` | Bearer token | `200 OK` | Replace the saved interview answers |
-| `POST` | `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}/generate` | Bearer token | `200 OK` | Generate a structured section proposal from saved answers |
 
 ### Standard Error Format
 
@@ -1415,8 +1410,16 @@ A successful response contains the selected draft section ID and structured cont
 The generated proposal is transient: it does not change the Lexical editor, create an interview,
 or persist generation history. The frontend should preview the blocks, convert accepted blocks to
 Lexical nodes, and save them with `PATCH /api/v1/articles/{article_id}/draft`. Paragraph,
-subheading, bulleted-list, and numbered-list blocks use the same payloads documented under section
-interviews.
+subheading, bulleted-list, and numbered-list blocks use these payloads:
+
+```json
+[
+  {"type": "paragraph", "text": "A supported explanation."},
+  {"type": "subheading", "text": "Next steps"},
+  {"type": "bulleted_list", "items": ["First point", "Second point"]},
+  {"type": "numbered_list", "items": ["First step", "Second step"]}
+]
+```
 
 | Status | Error code | Meaning |
 | --- | --- | --- |
@@ -1427,238 +1430,14 @@ interviews.
 | `503 Service Unavailable` | `section_draft_generation_unavailable` | Generation is not configured or the provider is unavailable |
 | `504 Gateway Timeout` | `section_draft_generation_timeout` | Generation exceeded the configured timeout |
 
-### Section interviews
+### Retired standalone interview APIs
 
-Section interviews are persistent and scoped to one embedded draft section. Creating an interview
-uses the selected section as the primary context and generates two to four questions about missing
-experience, examples, decisions, lessons, or outcomes. An optional `instruction` field accepts up
-to 1,000 characters.
-
-The intended frontend flow is:
-
-1. Create an interview and display its questions.
-2. Save the complete current answer collection whenever the user edits or leaves the form.
-3. Generate a proposal after at least one question has a nonblank answer.
-4. Render the returned blocks for review.
-5. If accepted, convert the blocks to Lexical nodes and save them through the existing draft
-   `PATCH` endpoint. Interview generation never changes the draft itself.
-
-All endpoints require the same bearer token used by the other article endpoints. The `section_id`
-is the ID of an item in the draft's `sections` array, not an outline section ID.
-
-#### Shared response shape
-
-All five endpoints return the current interview on success:
-
-```json
-{
-  "id": "40000000-0000-4000-8000-000000000000",
-  "draft_id": "30000000-0000-4000-8000-000000000000",
-  "section_id": "20000000-0000-4000-8000-000000000000",
-  "status": "awaiting_answers",
-  "questions": [
-    {
-      "id": "50000000-0000-4000-8000-000000000000",
-      "missing_piece": "A concrete personal example",
-      "question": "Can you describe a time when unclear ownership delayed publishing?",
-      "answer_guidance": "Mention what happened, who was involved, and the outcome."
-    },
-    {
-      "id": "50000000-0000-4000-8000-000000000001",
-      "missing_piece": "A lesson learned",
-      "question": "What did you change after that experience?",
-      "answer_guidance": null
-    }
-  ],
-  "answers": [],
-  "generated_blocks": null,
-  "is_stale": false,
-  "created_at": "2026-08-25T12:00:00Z",
-  "updated_at": "2026-08-25T12:00:00Z"
-}
-```
-
-`status` is either `awaiting_answers` or `generated`. `is_stale` means relevant article, brief,
-outline, or draft context changed after the questions were created. A stale interview can still be
-displayed and its answers can still be saved, but it cannot generate a proposal.
-
-Newly generated `question` values contain exactly one direct question sentence and are limited to
-120 characters. `answer_guidance` is an optional short hint: it is either `null` or a string of at
-most 80 characters. Older persisted interviews may contain longer values and remain readable.
-
-#### POST `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews`
-
-Creates a new interview every time it is called. Existing interviews are not deleted. The request
-body is optional:
-
-```json
-{
-  "instruction": "Focus on the writer's experience managing a small team"
-}
-```
-
-`instruction` must be nonblank when provided and cannot exceed 1,000 characters. Send no body or
-`{}` when no additional direction is needed. A successful response contains two to four questions
-and returns `200 OK` with `status: "awaiting_answers"`. Every newly generated question is one
-sentence of at most 120 characters.
-
-```javascript
-const response = await fetch(
-  `${apiBase}/articles/${articleId}/draft/sections/${sectionId}/interviews`,
-  {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ instruction: "Focus on practical lessons" }),
-  },
-);
-const interview = await response.json();
-```
-
-#### GET `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/latest`
-
-Returns the most recently created interview for the section without calling the AI. Use this when
-restoring the editor after a reload. Returns `404 section_interview_not_found` if the section has no
-interviews.
-
-#### GET `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}`
-
-Returns a particular interview without calling the AI. The interview must belong to the article's
-current draft and the section specified in the URL.
-
-#### PATCH `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}/answers`
-
-Replaces the complete saved answer collection; it is not a partial merge. Send the frontend's full
-current collection on every save:
-
-```json
-{
-  "answers": [
-    {
-      "question_id": "50000000-0000-4000-8000-000000000000",
-      "answer": "Our editor and marketing lead both assumed the other person owned approval."
-    },
-    {
-      "question_id": "50000000-0000-4000-8000-000000000001",
-      "answer": null
-    }
-  ]
-}
-```
-
-Each question may appear at most once. `answer` accepts a trimmed string of up to 10,000
-characters; use `null`, an empty string, or omit that question from the collection to skip it.
-Unknown question IDs return `422 unknown_section_question`. Saving changed answers resets a
-previously generated interview to `awaiting_answers` and clears its previous proposal.
-
-#### POST `/api/v1/articles/{article_id}/draft/sections/{section_id}/interviews/{interview_id}/generate`
-
-Accepts no request body. It uses the currently saved answers and returns a complete proposed
-replacement for the section. At least one answer must contain nonblank text, otherwise the endpoint
-returns `422 section_answers_required`.
-
-Successful generation returns `200 OK`, changes the interview status to `generated`, and populates
-`generated_blocks`. Selected fields from the response look like this:
-
-```json
-{
-  "status": "generated",
-  "generated_blocks": [
-    {
-      "type": "paragraph",
-      "text": "Publishing delays often look like scheduling problems, but our biggest delay came from unclear ownership."
-    },
-    {
-      "type": "subheading",
-      "text": "Make approval ownership explicit"
-    },
-    {
-      "type": "bulleted_list",
-      "items": [
-        "Name one owner for every publishing stage.",
-        "Document who can approve and who only provides feedback."
-      ]
-    },
-    {
-      "type": "numbered_list",
-      "items": [
-        "Assign the final approver.",
-        "Set a review deadline.",
-        "Publish or escalate when the deadline passes."
-      ]
-    }
-  ],
-  "is_stale": false
-}
-```
-
-The complete response also contains the shared interview fields shown above, including all saved
-questions and answers. Block payloads are:
-
-| Block type | Payload |
-| --- | --- |
-| `paragraph` | `{ "type": "paragraph", "text": "..." }` |
-| `subheading` | `{ "type": "subheading", "text": "..." }` |
-| `bulleted_list` | `{ "type": "bulleted_list", "items": ["..."] }` |
-| `numbered_list` | `{ "type": "numbered_list", "items": ["..."] }` |
-
-Calling the endpoint again regenerates and replaces the stored proposal. If `is_stale` is true,
-generation returns `409 section_interview_stale`; create a new interview to capture the latest
-context.
-
-#### Frontend types
-
-```typescript
-type SectionContentBlock =
-  | { type: "paragraph"; text: string }
-  | { type: "subheading"; text: string }
-  | { type: "bulleted_list"; items: string[] }
-  | { type: "numbered_list"; items: string[] };
-
-type SectionQuestion = {
-  id: string;
-  missing_piece: string;
-  question: string; // One sentence; newly generated values have at most 120 characters
-  answer_guidance: string | null; // Newly generated hints have at most 80 characters
-};
-
-type SectionAnswer = {
-  question_id: string;
-  answer: string | null;
-};
-
-type SectionInterview = {
-  id: string;
-  draft_id: string;
-  section_id: string;
-  status: "awaiting_answers" | "generated";
-  questions: SectionQuestion[];
-  answers: SectionAnswer[];
-  generated_blocks: SectionContentBlock[] | null;
-  is_stale: boolean;
-  created_at: string;
-  updated_at: string;
-};
-```
-
-#### Section interview errors
-
-| Status | Error code | Meaning |
-| --- | --- | --- |
-| `401 Unauthorized` | `authentication_required` or `invalid_token` | A valid bearer token is required |
-| `404 Not Found` | `article_not_found`, `draft_not_found`, `brief_not_found`, or `draft_section_not_found` | Required owned context does not exist |
-| `404 Not Found` | `section_interview_not_found` | No matching interview exists in this draft section |
-| `409 Conflict` | `section_interview_stale` | Relevant writing context changed after question generation |
-| `422 Unprocessable Entity` | `validation_error` | Request fields, UUIDs, answer lengths, or duplicate IDs are invalid |
-| `422 Unprocessable Entity` | `unknown_section_question` | An answer references a question outside this interview |
-| `422 Unprocessable Entity` | `section_answers_required` | No saved answer contains substantive text |
-| `422 Unprocessable Entity` | `section_questions_generation_blocked` or `section_draft_generation_blocked` | The provider rejected the supplied content |
-| `502 Bad Gateway` | `section_questions_generation_failed` or `section_draft_generation_failed` | The provider returned invalid structured output |
-| `503 Service Unavailable` | `section_questions_generation_unavailable` or `section_draft_generation_unavailable` | Generation is not configured or the provider is unavailable |
-| `504 Gateway Timeout` | `section_questions_generation_timeout` or `section_draft_generation_timeout` | Generation exceeded the configured timeout |
-
+Backend Group 2 removes guest interview invitations, guest interview sessions and transcripts,
+section interview endpoints, and the ElevenLabs webhook. They are absent from OpenAPI and return
+`404`. Direct section drafting, briefs, outlines, article editing, and authenticated consultant
+endpoints remain available. Shared provider code and schemas remain where those features need them.
+Interview database tables and migration history are unchanged. The former endpoint documentation
+is preserved in the legacy repository. Old frontend interview screens require a separate cleanup.
 
 ## Consultant setup
 

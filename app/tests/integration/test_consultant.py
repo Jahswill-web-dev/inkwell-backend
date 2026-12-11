@@ -29,8 +29,8 @@ from app.schemas.consultant import GeneratedDraft, VoiceQuestionInput
 from app.services.consultant_questions import register_session_question
 from app.services.consultant_service import COVERAGE_GOALS
 from app.services.consultant_writer import editor_sections
+from app.tests.integration.database_helpers import clear_database
 from app.tests.integration.test_database import alembic_config, require_test_url
-from app.tests.integration.test_interview_invitations import clear_database
 
 pytestmark = pytest.mark.database
 

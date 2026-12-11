@@ -17,20 +17,10 @@ def _get_generator(request: Request, *, operation: str) -> SectionInterviewGener
     return generator
 
 
-def get_section_questions_generator(request: Request) -> SectionInterviewGenerator:
-    return _get_generator(request, operation="section_questions")
-
-
 def get_section_draft_generator(request: Request) -> SectionInterviewGenerator:
     return _get_generator(request, operation="section_draft")
 
 
-CurrentSectionQuestionsGenerator = Annotated[
-    SectionInterviewGenerator, Depends(get_section_questions_generator)
-]
-CurrentSectionDraftGenerator = Annotated[
-    SectionInterviewGenerator, Depends(get_section_draft_generator)
-]
 CurrentDirectSectionDraftGenerator = Annotated[
     SectionInterviewGenerator, Depends(get_section_draft_generator)
 ]
