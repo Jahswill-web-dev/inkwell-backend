@@ -54,11 +54,17 @@ def register(
             "email": f"{name}@example.com",
             "username": name,
             "password": "correct horse battery staple",
-            "experience": experience,
         },
     )
     assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    # Legacy feature tests opt in explicitly; signup itself is product-independent.
+    if experience == "consultant":
+        selected = client.put(
+            "/api/v1/consultant/experience", headers=headers, json={"experience": experience}
+        )
+        assert selected.status_code == 200, selected.text
+    return headers
 
 
 def setup_article(client: TestClient, headers: dict[str, str]) -> tuple[str, str]:

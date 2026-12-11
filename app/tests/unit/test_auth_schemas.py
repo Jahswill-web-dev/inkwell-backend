@@ -8,10 +8,11 @@ from app.db.models.user import User
 from app.schemas.auth import AuthResponse, LoginRequest, PublicUser, RegisterRequest
 
 
-def test_registration_defaults_to_consultant_but_accepts_marketing() -> None:
+@pytest.mark.parametrize("experience", ["marketing", "consultant", "admin"])
+def test_registration_rejects_retired_experience_choice(experience: str) -> None:
     payload = {"email": "writer@example.com", "username": "writer_01", "password": "password"}
-    assert RegisterRequest(**payload).experience == "consultant"
-    assert RegisterRequest(**payload, experience="marketing").experience == "marketing"
+    with pytest.raises(ValidationError):
+        RegisterRequest(**payload, experience=experience)
 
 
 def test_register_request_normalizes_identity_without_changing_password() -> None:
@@ -53,6 +54,7 @@ def test_registration_response_exposes_only_public_user_fields() -> None:
         email="writer@example.com",
         username="writer_01",
         password_hash="secret-hash",
+        preferred_experience="consultant",
         created_at=now,
         updated_at=now,
     )
@@ -68,6 +70,7 @@ def test_registration_response_exposes_only_public_user_fields() -> None:
     assert response["user"]["email"] == "writer@example.com"
     assert "password" not in response["user"]
     assert "password_hash" not in response["user"]
+    assert set(response["user"]) == {"id", "email", "username", "created_at", "updated_at"}
 
 
 def test_login_request_normalizes_email_without_changing_password() -> None:

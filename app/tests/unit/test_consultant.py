@@ -9,7 +9,6 @@ from uuid import uuid4
 import pytest
 
 from app.prompts.consultant import DIRECT_DRAFT_INSTRUCTION, PROMPT_VERSION, WRITING_POLICY
-from app.schemas.auth import RegisterRequest
 from app.schemas.consultant import (
     ConsultantArticleInput,
     DraftCheck,
@@ -161,15 +160,6 @@ def draft(
         ],
         gaps=[],
     )
-
-
-def test_registration_defaults_to_consultant_and_accepts_explicit_experiences() -> None:
-    data = dict(email="writer@example.com", username="writer", password="long-password")
-    assert RegisterRequest(**data).experience == "consultant"
-    assert RegisterRequest(**data, experience="marketing").experience == "marketing"
-    assert RegisterRequest(**data, experience="consultant").experience == "consultant"
-    with pytest.raises(ValueError):
-        RegisterRequest(**data, experience="admin")
 
 
 def test_corrections_are_separate_and_exclusions_remove_evidence() -> None:

@@ -167,7 +167,7 @@ def test_registration_creates_normalized_user_and_access_token(
     assert body["token_type"] == "bearer"
     assert body["user"]["email"] == "writer@example.com"
     assert body["user"]["username"] == "writer_01"
-    assert body["user"]["preferred_experience"] == "consultant"
+    assert "preferred_experience" not in body["user"]
     assert "password" not in body["user"]
     assert "password_hash" not in body["user"]
 
@@ -178,49 +178,119 @@ def test_registration_creates_normalized_user_and_access_token(
     assert persisted is not None
     assert persisted.password_hash != plaintext_password
     assert verify_password(plaintext_password, persisted.password_hash)
-    assert persisted.preferred_experience == "consultant"
     workspace = asyncio.run(default_workspace(settings, persisted.id))
     assert workspace is not None
-    assert workspace.experience == "consultant"
-    assert workspace.personal_owner_id == persisted.id
+    assert workspace.name == "writer_01's workspace"
+    assert workspace.personal_owner_id is None
+    current = client.get("/api/v1/workspaces/current", headers=bearer_headers(body["access_token"]))
+    assert current.status_code == 200
+    assert current.json()["id"] == str(workspace.id)
+    assert current.json()["role"] == "owner"
+    assert asyncio.run(workspace_count(settings)) == 1
 
 
-@pytest.mark.parametrize("experience", ["consultant", "marketing"])
-def test_login_preserves_the_registered_experience(
-    auth_context: tuple[TestClient, Settings], experience: str
+def test_login_and_me_omit_legacy_experience_fields(
+    auth_context: tuple[TestClient, Settings],
 ) -> None:
     client, settings = auth_context
-    registered = client.post(
-        "/api/v1/auth/register", json=registration_payload(experience=experience)
-    )
+    registered = client.post("/api/v1/auth/register", json=registration_payload())
     assert registered.status_code == 201
+
+    async def set_legacy_preference() -> None:
+        engine = create_engine(settings)
+        try:
+            async with create_session_factory(engine).begin() as session:
+                await session.execute(update(User).values(preferred_experience="consultant"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(set_legacy_preference())
     logged_in = client.post("/api/v1/auth/login", json=login_payload())
     assert logged_in.status_code == 200
-    assert logged_in.json()["user"]["preferred_experience"] == experience
+    public_user = logged_in.json()["user"]
+    assert set(public_user) == {"id", "email", "username", "created_at", "updated_at"}
+    for field in ("id", "email", "username", "created_at"):
+        assert public_user[field] == registered.json()["user"][field]
     me = client.get("/api/v1/auth/me", headers=bearer_headers(logged_in.json()["access_token"]))
-    assert me.json()["preferred_experience"] == experience
-    workspace = asyncio.run(default_workspace(settings, UUID(registered.json()["user"]["id"])))
-    assert workspace is not None
-    assert workspace.experience == experience
-    assert (workspace.personal_owner_id is not None) == (experience == "consultant")
+    assert me.status_code == 200
+    assert me.json() == public_user
 
 
-def test_disabled_consultant_signup_does_not_create_an_account_or_workspace(
+def test_registration_is_independent_of_consultant_feature_flag(
     auth_context: tuple[TestClient, Settings],
 ) -> None:
     client, settings = auth_context
     client.app.state.settings.consultant_enabled = False
     response = client.post("/api/v1/auth/register", json=registration_payload())
-    assert response.status_code == 503
-    assert response.json()["error"]["code"] == "consultant_disabled"
+    assert response.status_code == 201
+    assert asyncio.run(find_user(settings, "writer@example.com")) is not None
+    assert asyncio.run(workspace_count(settings)) == 1
+
+
+@pytest.mark.parametrize("experience", ["marketing", "consultant", "admin"])
+def test_registration_rejects_experience_without_creating_records(
+    auth_context: tuple[TestClient, Settings], experience: str
+) -> None:
+    client, settings = auth_context
+    response = client.post(
+        "/api/v1/auth/register", json=registration_payload(experience=experience)
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
     assert asyncio.run(find_user(settings, "writer@example.com")) is None
     assert asyncio.run(workspace_count(settings)) == 0
-    # An explicitly requested legacy experience remains supported.
-    marketing = client.post(
-        "/api/v1/auth/register", json=registration_payload(experience="marketing")
+
+
+def test_current_workspace_is_scoped_to_the_authenticated_user(
+    auth_context: tuple[TestClient, Settings],
+) -> None:
+    client, _settings = auth_context
+    first = client.post("/api/v1/auth/register", json=registration_payload()).json()
+    second = client.post(
+        "/api/v1/auth/register",
+        json=registration_payload(email="other@example.com", username="other_user"),
+    ).json()
+    first_workspace = client.get(
+        "/api/v1/workspaces/current", headers=bearer_headers(first["access_token"])
     )
-    assert marketing.status_code == 201
-    assert marketing.json()["user"]["preferred_experience"] == "marketing"
+    second_workspace = client.get(
+        "/api/v1/workspaces/current", headers=bearer_headers(second["access_token"])
+    )
+    assert first_workspace.status_code == second_workspace.status_code == 200
+    assert first_workspace.json()["id"] != second_workspace.json()["id"]
+    assert first_workspace.json()["name"] == "writer_01's workspace"
+    assert second_workspace.json()["name"] == "other_user's workspace"
+    # A retired query parameter cannot select a different experience or workspace.
+    assert (
+        client.get(
+            "/api/v1/workspaces/current?experience=consultant",
+            headers=bearer_headers(first["access_token"]),
+        ).json()
+        == first_workspace.json()
+    )
+    assert client.get("/api/v1/workspaces/current").status_code == 401
+
+
+def test_current_workspace_returns_not_found_without_a_default_membership(
+    auth_context: tuple[TestClient, Settings],
+) -> None:
+    client, settings = auth_context
+    registered = client.post("/api/v1/auth/register", json=registration_payload()).json()
+
+    async def remove_default() -> None:
+        engine = create_engine(settings)
+        try:
+            async with create_session_factory(engine).begin() as session:
+                await session.execute(update(WorkspaceMember).values(is_default=False))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(remove_default())
+    response = client.get(
+        "/api/v1/workspaces/current", headers=bearer_headers(registered["access_token"])
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "workspace_not_found"
 
 
 def test_refresh_rotates_credentials_and_logout_revokes_session(

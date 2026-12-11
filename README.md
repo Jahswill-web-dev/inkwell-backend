@@ -4,6 +4,16 @@ Inkwell Backend is an asynchronous REST API built with FastAPI and PostgreSQL. T
 organized into small, domain-focused modules so that API routes, business logic, database access,
 validation, and infrastructure concerns remain separate as the application grows.
 
+## Backend restructure: authentication and workspaces
+
+On the pivot branch, registration accepts only `email`, `username`, and `password`, and creates
+one default workspace with an `owner` membership. Extra registration fields, including the retired
+`experience` choice, return `422`. Registration no longer depends on the consultant feature flag.
+Registration, login, and `/api/v1/auth/me` return public identity fields without `preferred_experience`.
+`GET /api/v1/workspaces/current` returns the authenticated user's default workspace; it has no
+experience selector. Legacy database columns and the remaining product modules are retained until
+their respective cleanup groups. The frontend must adopt this revised authentication contract.
+
 ## Experiences
 
 - **Content marketing:** clients, source collection, briefs, outlines, section drafting, and review.
