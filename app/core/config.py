@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     login_rate_limit_ip_failures: int = Field(default=20, gt=0)
     login_rate_limit_window_seconds: int = Field(default=900, gt=0)
 
+    seo_audit_max_pages: int = Field(default=20, ge=1, le=20)
+    seo_audit_request_delay_seconds: float = Field(default=0.5, ge=0.2)
+    seo_audit_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    seo_audit_max_response_bytes: int = Field(default=1_000_000, ge=10_000, le=5_000_000)
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     @field_validator("api_v1_prefix")

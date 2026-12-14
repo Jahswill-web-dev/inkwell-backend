@@ -11,6 +11,8 @@ from alembic import context
 from app.core.config import get_settings
 from app.infrastructure.database.base import Base
 from app.modules.auth import login_rate_limit_model, models, refresh_session_model  # noqa: F401
+from app.modules.seo import models as seo_models  # noqa: F401
+from app.modules.websites import models as website_models  # noqa: F401
 from app.modules.workspaces import models as workspace_models  # noqa: F401
 
 config = context.config

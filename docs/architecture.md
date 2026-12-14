@@ -5,10 +5,11 @@ checks, and shared HTTP errors. Modules own their routes, schemas, models, repos
 services. `app/api/router.py` registers module routers; `app/api/dependencies.py` resolves the
 authenticated user for requests.
 
-SEO, Content Autopilot, GEO, and Authority have directory and contract placeholders only. Shared
-businesses, knowledge, websites, integrations, approvals, runs, performance, runtime, workers,
-and evaluations also await their first workflow. Build each feature in its owning module when
-its behavior and evaluation are defined.
+`app/modules/websites` stores workspace-scoped public website origins. `app/modules/seo` owns
+the first read-only audit workflow: safe fetching, discovery, page checks, audit records, and API.
+`app/workers/seo_audit.py` claims queued runs from PostgreSQL, records each page and finding,
+and resumes abandoned runs after a timeout. It does not publish fixes. Content Autopilot, GEO,
+Authority, shared integrations, approvals, and evaluations remain placeholders.
 
 Historical Alembic migrations still create the retired clients, articles, interviews, and
 consultant tables. No active routes use those tables. Their removal requires a separate data

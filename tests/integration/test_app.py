@@ -35,6 +35,9 @@ def test_openapi_contains_only_retained_endpoints(client: TestClient) -> None:
         "/api/v1/auth/logout",
         "/api/v1/auth/me",
         "/api/v1/workspaces/current",
+        "/api/v1/websites",
+        "/api/v1/seo/websites/{website_id}/audits",
+        "/api/v1/seo/audits/{run_id}",
     }
 
 

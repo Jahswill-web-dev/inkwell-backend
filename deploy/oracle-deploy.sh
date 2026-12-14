@@ -56,14 +56,14 @@ test -s "$backup"
 "${compose[@]}" exec -T postgres pg_restore --list < "$backup" > /dev/null
 printf 'Database backup verified: %s\n' "$backup"
 
-"${compose[@]}" stop --timeout 60 api
+"${compose[@]}" stop --timeout 60 api worker
 if ! "${compose[@]}" run --rm --no-deps migrate; then
-  printf 'Migration failed. API remains stopped. Backup: %s\n' "$backup" >&2
+  printf 'Migration failed. API and worker remain stopped. Backup: %s\n' "$backup" >&2
   exit 1
 fi
 # Dependencies have been explicitly checked/migrated; do not rerun the old
 # one-shot migrate container or recreate PostgreSQL during an application update.
-"${compose[@]}" up -d --remove-orphans --no-deps --wait --wait-timeout 180 api caddy
+"${compose[@]}" up -d --remove-orphans --no-deps --wait --wait-timeout 180 api worker caddy
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/ready
 printf '\n'
 printf '%s\n' "$sha" > "$root/.deployed-commit"

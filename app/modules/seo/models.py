@@ -1,1 +1,65 @@
-"""Seo models contracts will be added with the first workflow."""
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.infrastructure.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class AuditRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "seo_audit_runs"
+    __table_args__ = (Index("ix_seo_audit_runs_website_created", "website_id", "created_at"),)
+
+    website_id: Mapped[UUID] = mapped_column(
+        ForeignKey("websites.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    max_pages: Mapped[int] = mapped_column(Integer, nullable=False)
+    pages_crawled: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_reason: Mapped[str | None] = mapped_column(String(300))
+
+
+class AuditedPage(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "seo_audited_pages"
+    __table_args__ = (Index("ix_seo_audited_pages_run", "run_id"),)
+
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("seo_audit_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    requested_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    final_url: Mapped[str | None] = mapped_column(String(2048))
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(300))
+    title: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    canonical: Mapped[str | None] = mapped_column(String(2048))
+    robots_directive: Mapped[str | None] = mapped_column(String(500))
+    h1_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    redirect_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discovered_from: Mapped[str | None] = mapped_column(String(2048))
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class Finding(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "seo_findings"
+    __table_args__ = (Index("ix_seo_findings_run", "run_id"),)
+
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("seo_audit_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    page_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("seo_audited_pages.id", ondelete="CASCADE")
+    )
+    rule_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    message: Mapped[str] = mapped_column(String(500), nullable=False)
+    evidence: Mapped[dict[str, str | int | None]] = mapped_column(JSONB, nullable=False)
