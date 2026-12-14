@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 from app.core.config import get_settings
-from app.db import models  # noqa: F401
-from app.db.base import Base
+from app.infrastructure.database.base import Base
+from app.modules.auth import login_rate_limit_model, models, refresh_session_model  # noqa: F401
+from app.modules.workspaces import models as workspace_models  # noqa: F401
 
 config = context.config
 

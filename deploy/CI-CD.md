@@ -56,8 +56,8 @@ receiver. Oracle needs no GitHub credentials or git checkout. The receiver:
 2. Links the existing server-only `.env.production` and validates Compose config.
 3. Builds on Oracle's native architecture while the existing application runs.
 4. Dumps PostgreSQL into `backups/` and verifies the dump can be read.
-5. Stops the API and worker, then runs migrations using the new image.
-6. Starts API, worker and Caddy with both Compose files and waits for readiness.
+5. Stops the API, then runs migrations using the new image.
+6. Starts API and Caddy with both Compose files, removes the retired worker container, and waits for readiness.
 7. Records `.deployed-commit` and `.deployed-release` only after local readiness.
 
 GitHub also checks public HTTPS `/ready`. The database and Caddy certificate
@@ -65,7 +65,7 @@ volumes keep the existing `inkwell-production` project name. No deployment
 deletes volumes. There is a brief interruption during migration/restart.
 
 Concurrent deployments are serialized. Builds and backups failing leave the
-existing API/worker running. Migration failures leave them stopped and fail the
+existing API running. Migration failures leave it stopped and fail the
 workflow; they do not automatically roll back the database or hide the error.
 
 ## Verify or recover
@@ -80,7 +80,7 @@ curl --fail http://127.0.0.1:8000/ready
 ```
 
 For a failed deployment, the log identifies its release and backup. Inspect
-`migrate`, `api`, and `worker` from that release with the same Compose options
+`migrate` and `api` from that release with the same Compose options
 as `ORACLE.md`. Decide whether to fix forward or restore after assessing schema
 compatibility; starting an old image alone does not undo database migrations.
 Set `ORACLE_DEPLOY_ENABLED=false` to stop subsequent automatic deployments while
