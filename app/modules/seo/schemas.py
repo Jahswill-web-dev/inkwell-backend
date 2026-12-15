@@ -4,6 +4,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
+class AuditCoverage(BaseModel):
+    known: int
+    checked: int
+    unchecked: int
+
+
 class AuditRunResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -12,6 +18,9 @@ class AuditRunResponse(BaseModel):
     status: str
     max_pages: int
     pages_crawled: int
+    coverage: AuditCoverage | None = None
+    ai_status: str
+    ai_prompt_version: str | None = None
     started_at: datetime | None
     finished_at: datetime | None
     failure_reason: str | None
@@ -47,7 +56,18 @@ class FindingResponse(BaseModel):
     evidence: dict[str, str | int | None]
 
 
+class CheckResult(BaseModel):
+    id: str
+    name: str
+    category: str
+    status: str
+    sampled: int
+    reason: str
+    observations: list[dict[str, str]]
+
+
 class AuditDetail(BaseModel):
+    checks: list[CheckResult] = []
     run: AuditRunResponse
     pages: list[AuditedPageResponse]
     findings: list[FindingResponse]

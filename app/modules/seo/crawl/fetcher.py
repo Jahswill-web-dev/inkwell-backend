@@ -4,7 +4,9 @@ import asyncio
 import http.client
 import socket
 import ssl
-from dataclasses import dataclass
+import zlib
+from dataclasses import dataclass, field
+from time import perf_counter
 from urllib.parse import urljoin, urlsplit
 
 from app.modules.seo.crawl.url_policy import resolve_public_address, validate_target
@@ -18,6 +20,10 @@ class FetchResult:
     content_type: str
     body: bytes
     redirect_count: int
+    headers: dict[str, str] = field(default_factory=dict)
+    redirect_path: tuple[str, ...] = ()
+    ttfb_ms: int = 0
+    transfer_bytes: int = 0
 
 
 class _PinnedHTTPConnection(http.client.HTTPConnection):
@@ -66,6 +72,7 @@ class SafeFetcher:
     def _get(self, url: str) -> FetchResult:
         requested = validate_target(url, self.hosts)
         current = requested
+        hops = []
         for redirects in range(6):
             parsed = urlsplit(current)
             assert parsed.hostname is not None
@@ -80,16 +87,18 @@ class SafeFetcher:
                 path = parsed.path or "/"
                 if parsed.query:
                     path += "?" + parsed.query
+                started = perf_counter()
                 connection.request(
                     "GET",
                     path,
                     headers={
                         "Host": parsed.hostname,
                         "User-Agent": "InkwellAudit/0.1",
-                        "Accept-Encoding": "identity",
+                        "Accept-Encoding": "gzip, identity",
                     },
                 )
                 response = connection.getresponse()
+                ttfb = round((perf_counter() - started) * 1000)
                 if response.status in {301, 302, 303, 307, 308}:
                     location = response.getheader("Location")
                     if not location:
@@ -99,14 +108,44 @@ class SafeFetcher:
                         raise ValueError(
                             "Redirect crosses the website host; add its final URL instead"
                         )
+                    hops.append(current)
+                    if next_url in hops:
+                        raise ValueError("Redirect loop")
                     current = next_url
                     continue
-                if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                encoding = response.getheader("Content-Encoding", "identity").lower()
+                if encoding not in ("gzip", "identity"):
                     raise ValueError("Response uses an unsupported content encoding")
                 body = response.read(self.max_bytes + 1)
                 if len(body) > self.max_bytes:
                     raise ValueError("Response exceeds audit size limit")
+                size = len(body)
+                if encoding == "gzip":
+                    decoder = zlib.decompressobj(31)
+                    try:
+                        body = decoder.decompress(body, self.max_bytes + 1)
+                    except zlib.error as exc:
+                        raise ValueError("Invalid gzip response") from exc
+                    if len(body) > self.max_bytes or not decoder.eof or decoder.unused_data:
+                        raise ValueError("Invalid or oversized gzip response")
+                headers = {
+                    k: response.getheader(k, "")[:1024]
+                    for k in (
+                        "cache-control",
+                        "x-robots-tag",
+                        "etag",
+                        "last-modified",
+                        "content-encoding",
+                        "content-language",
+                        "vary",
+                        "content-security-policy",
+                    )
+                }
                 return FetchResult(
+                    headers=headers,
+                    ttfb_ms=ttfb,
+                    redirect_path=tuple([*hops, current]),
+                    transfer_bytes=size,
                     requested_url=requested,
                     final_url=current,
                     status_code=response.status,

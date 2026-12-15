@@ -108,3 +108,38 @@ async def test_crawl_uses_sitemap_and_respects_robots() -> None:
     ]
     assert results[1].status_code == 404
     assert results[2].error == "Disallowed by robots.txt"
+
+
+@pytest.mark.asyncio
+async def test_count_all_known_urls_without_exceeding_limit() -> None:
+    class LargeSite(FakeFetcher):
+        async def get(self, url: str) -> FetchResult:
+            if url.endswith("/pages.xml"):
+                entries = "".join(
+                    f"<url><loc>https://example.com/{i}</loc></url>" for i in range(30)
+                )
+                return FetchResult(
+                    url, url, 200, "application/xml", f"<urlset>{entries}</urlset>".encode(), 0
+                )
+            if url.endswith("/18"):
+                html = (
+                    '<a href="/0#top">same</a>' * 101
+                    + '<a href="/extra">last</a><a href="https://EXAMPLE.com/extra">duplicate</a>'
+                    + '<a href="https://other.example/">external</a><a href="/a.jpg">asset</a>'
+                )
+                return FetchResult(url, url, 200, "text/html", html.encode(), 0)
+            if url.endswith((".xml", ".txt")):
+                return await super().get(url)
+            return FetchResult(url, url, 200, "text/html", b"page", 0)
+
+    site = Website(origin="https://example.com", hostname="example.com")
+    known: set[str] = set()
+    pages = [
+        p
+        async for p in crawl_website(
+            site, LargeSite({"example.com"}), max_pages=20, known_urls=known
+        )
+    ]
+    assert len(pages) == 20
+    assert len(known) == 32
+    assert "https://example.com/extra" in known

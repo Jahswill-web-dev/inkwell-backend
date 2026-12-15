@@ -1,0 +1,829 @@
+[
+  {
+    "id": "TEC-001",
+    "name": "Redirect chain reduction",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "redirect_count",
+      "destination"
+    ],
+    "enabled": true,
+    "instruction": "Shorten verified multi-hop redirects to a working final URL."
+  },
+  {
+    "id": "TEC-002",
+    "name": "Direct internal URL references",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "internal_edges",
+      "redirects"
+    ],
+    "enabled": true,
+    "instruction": "Point confirmed internal links straight to final destinations."
+  },
+  {
+    "id": "TEC-003",
+    "name": "URL parameters",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "parameter_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Identify redundant tracking, filter or sort variants with equivalent content."
+  },
+  {
+    "id": "TEC-004",
+    "name": "URL consistency",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "url_variants",
+      "content_similarity"
+    ],
+    "enabled": true,
+    "instruction": "Consolidate equivalent slash and case variants."
+  },
+  {
+    "id": "TEC-005",
+    "name": "Crawl traps",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "crawl_graph",
+      "parameter_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Check for unbounded calendar or filter paths."
+  },
+  {
+    "id": "TEC-006",
+    "name": "Crawlable navigation",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "rendered_navigation"
+    ],
+    "enabled": true,
+    "instruction": "Ensure important destinations expose crawlable href links."
+  },
+  {
+    "id": "TEC-007",
+    "name": "Resource accessibility",
+    "category": "crawl_efficiency",
+    "required_capabilities": [
+      "resource_robots"
+    ],
+    "enabled": true,
+    "instruction": "Check whether Googlebot can fetch critical CSS and scripts."
+  },
+  {
+    "id": "TEC-008",
+    "name": "Self-referencing canonicals",
+    "category": "indexability",
+    "required_capabilities": [
+      "url_variants",
+      "content_similarity"
+    ],
+    "enabled": true,
+    "instruction": "Clarify preferred URLs where equivalent variants exist."
+  },
+  {
+    "id": "TEC-009",
+    "name": "Canonical signal alignment",
+    "category": "indexability",
+    "required_capabilities": [
+      "canonical",
+      "sitemap"
+    ],
+    "enabled": true,
+    "instruction": "Align verified sitemap entries with their declared canonical where appropriate."
+  },
+  {
+    "id": "TEC-010",
+    "name": "Canonical chains",
+    "category": "indexability",
+    "required_capabilities": [
+      "canonical"
+    ],
+    "enabled": true,
+    "instruction": "Resolve multiple observed canonical hops or cycles to a single preferred URL."
+  },
+  {
+    "id": "TEC-011",
+    "name": "Canonical destinations",
+    "category": "indexability",
+    "required_capabilities": [
+      "canonical",
+      "status"
+    ],
+    "enabled": true,
+    "instruction": "Review observed canonical targets returning errors, redirecting or marked noindex."
+  },
+  {
+    "id": "TEC-012",
+    "name": "Duplicate URLs",
+    "category": "indexability",
+    "required_capabilities": [
+      "content_similarity"
+    ],
+    "enabled": true,
+    "instruction": "Consolidate equivalent accessible pages with matching content."
+  },
+  {
+    "id": "TEC-013",
+    "name": "Utility pages",
+    "category": "indexability",
+    "required_capabilities": [
+      "page_intent"
+    ],
+    "enabled": true,
+    "instruction": "Review indexability of low-value search, account and filter pages."
+  },
+  {
+    "id": "TEC-014",
+    "name": "Robots consistency",
+    "category": "indexability",
+    "required_capabilities": [
+      "robots_headers",
+      "robots_meta"
+    ],
+    "enabled": true,
+    "instruction": "Compare X-Robots-Tag and meta directives for conflicts."
+  },
+  {
+    "id": "TEC-015",
+    "name": "Soft 404s",
+    "category": "indexability",
+    "required_capabilities": [
+      "page_content",
+      "status"
+    ],
+    "enabled": true,
+    "instruction": "Flag HTTP 200 pages showing missing-content messages for verification."
+  },
+  {
+    "id": "TEC-016",
+    "name": "Indexing discrepancies",
+    "category": "indexability",
+    "required_capabilities": [
+      "url_inspection"
+    ],
+    "enabled": true,
+    "instruction": "Compare intended indexing and declared canonical with Google inspection data."
+  },
+  {
+    "id": "TEC-017",
+    "name": "Sitemap URL quality",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "sitemap",
+      "status"
+    ],
+    "enabled": true,
+    "instruction": "Replace verified redirected entries or review errors and noindex entries."
+  },
+  {
+    "id": "TEC-018",
+    "name": "Sitemap completeness",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "sitemap_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Compare verified indexable preferred pages against complete sitemap coverage."
+  },
+  {
+    "id": "TEC-019",
+    "name": "Modification dates",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "sitemap_history"
+    ],
+    "enabled": true,
+    "instruction": "Check lastmod against significant updates across crawls."
+  },
+  {
+    "id": "TEC-020",
+    "name": "Sitemap segmentation",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "sitemap_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Separate large collections where size or monitoring warrants it."
+  },
+  {
+    "id": "TEC-021",
+    "name": "Sitemap discovery",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "sitemap_submission"
+    ],
+    "enabled": true,
+    "instruction": "Verify available sitemap discovery or submission paths."
+  },
+  {
+    "id": "TEC-022",
+    "name": "Media sitemaps",
+    "category": "sitemaps",
+    "required_capabilities": [
+      "media_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Consider sitemaps for important hard-to-discover video or images."
+  },
+  {
+    "id": "TEC-023",
+    "name": "Largest Contentful Paint",
+    "category": "performance",
+    "required_capabilities": [
+      "lcp_element",
+      "resource_timing"
+    ],
+    "enabled": true,
+    "instruction": "Identify delays to measured LCP resources."
+  },
+  {
+    "id": "TEC-024",
+    "name": "Interaction to Next Paint",
+    "category": "performance",
+    "required_capabilities": [
+      "interaction_traces"
+    ],
+    "enabled": true,
+    "instruction": "Locate expensive interaction handlers in measured slow interactions."
+  },
+  {
+    "id": "TEC-025",
+    "name": "Layout shift",
+    "category": "performance",
+    "required_capabilities": [
+      "layout_traces"
+    ],
+    "enabled": true,
+    "instruction": "Identify elements causing measured layout movement."
+  },
+  {
+    "id": "TEC-026",
+    "name": "Server response",
+    "category": "performance",
+    "required_capabilities": [
+      "ttfb_history"
+    ],
+    "enabled": true,
+    "instruction": "Review repeated slow initial response times."
+  },
+  {
+    "id": "TEC-027",
+    "name": "Render blocking",
+    "category": "performance",
+    "required_capabilities": [
+      "critical_path"
+    ],
+    "enabled": true,
+    "instruction": "Defer noncritical scripts or styles delaying rendering."
+  },
+  {
+    "id": "TEC-028",
+    "name": "Unused JavaScript",
+    "category": "performance",
+    "required_capabilities": [
+      "js_coverage"
+    ],
+    "enabled": true,
+    "instruction": "Split bundles where measured script coverage is low."
+  },
+  {
+    "id": "TEC-029",
+    "name": "Unused CSS",
+    "category": "performance",
+    "required_capabilities": [
+      "css_coverage"
+    ],
+    "enabled": true,
+    "instruction": "Reduce unused styles on measured routes."
+  },
+  {
+    "id": "TEC-030",
+    "name": "Browser caching",
+    "category": "performance",
+    "required_capabilities": [
+      "cache_headers"
+    ],
+    "enabled": true,
+    "instruction": "Review cache lifetimes for versioned static assets."
+  },
+  {
+    "id": "TEC-031",
+    "name": "Compression",
+    "category": "performance",
+    "required_capabilities": [
+      "resource_headers"
+    ],
+    "enabled": true,
+    "instruction": "Compress substantial uncompressed text responses."
+  },
+  {
+    "id": "TEC-032",
+    "name": "Third-party scripts",
+    "category": "performance",
+    "required_capabilities": [
+      "script_timings"
+    ],
+    "enabled": true,
+    "instruction": "Delay nonessential third-party work with measured cost."
+  },
+  {
+    "id": "TEC-033",
+    "name": "Font loading",
+    "category": "performance",
+    "required_capabilities": [
+      "font_timings"
+    ],
+    "enabled": true,
+    "instruction": "Address measured text delay or shifts caused by fonts."
+  },
+  {
+    "id": "TEC-034",
+    "name": "Critical resource priority",
+    "category": "performance",
+    "required_capabilities": [
+      "resource_timing"
+    ],
+    "enabled": true,
+    "instruction": "Prioritize verified late critical requests."
+  },
+  {
+    "id": "TEC-035",
+    "name": "Regional delivery",
+    "category": "performance",
+    "required_capabilities": [
+      "regional_timings"
+    ],
+    "enabled": true,
+    "instruction": "Evaluate edge caching for repeated regional delays."
+  },
+  {
+    "id": "TEC-036",
+    "name": "Modern image formats",
+    "category": "media",
+    "required_capabilities": [
+      "image_bytes"
+    ],
+    "enabled": true,
+    "instruction": "Compare delivery sizes with WebP or AVIF alternatives."
+  },
+  {
+    "id": "TEC-037",
+    "name": "Responsive images",
+    "category": "media",
+    "required_capabilities": [
+      "image_dimensions"
+    ],
+    "enabled": true,
+    "instruction": "Match image candidates to mobile display sizes."
+  },
+  {
+    "id": "TEC-038",
+    "name": "Image dimensions",
+    "category": "media",
+    "required_capabilities": [
+      "layout_traces",
+      "image_dimensions"
+    ],
+    "enabled": true,
+    "instruction": "Reserve layout space for images causing shifts."
+  },
+  {
+    "id": "TEC-039",
+    "name": "Lazy loading",
+    "category": "media",
+    "required_capabilities": [
+      "image_visibility"
+    ],
+    "enabled": true,
+    "instruction": "Defer noncritical offscreen images loaded early."
+  },
+  {
+    "id": "TEC-040",
+    "name": "Above-fold images",
+    "category": "media",
+    "required_capabilities": [
+      "image_visibility",
+      "lcp_element"
+    ],
+    "enabled": true,
+    "instruction": "Avoid lazy loading the verified LCP image."
+  },
+  {
+    "id": "TEC-041",
+    "name": "Image size",
+    "category": "media",
+    "required_capabilities": [
+      "image_dimensions",
+      "image_bytes"
+    ],
+    "enabled": true,
+    "instruction": "Resize oversized assets relative to display needs."
+  },
+  {
+    "id": "TEC-042",
+    "name": "Media discovery",
+    "category": "media",
+    "required_capabilities": [
+      "rendered_media"
+    ],
+    "enabled": true,
+    "instruction": "Expose media without requiring interaction."
+  },
+  {
+    "id": "TEC-043",
+    "name": "Server rendering",
+    "category": "rendering",
+    "required_capabilities": [
+      "render_diff"
+    ],
+    "enabled": true,
+    "instruction": "Consider server rendering for critical JS-only content."
+  },
+  {
+    "id": "TEC-044",
+    "name": "Rendering consistency",
+    "category": "rendering",
+    "required_capabilities": [
+      "render_diff"
+    ],
+    "enabled": true,
+    "instruction": "Compare initial and rendered primary content."
+  },
+  {
+    "id": "TEC-045",
+    "name": "Generated metadata",
+    "category": "rendering",
+    "required_capabilities": [
+      "render_diff"
+    ],
+    "enabled": true,
+    "instruction": "Check changes to canonical and indexing directives during rendering."
+  },
+  {
+    "id": "TEC-046",
+    "name": "Interaction dependency",
+    "category": "rendering",
+    "required_capabilities": [
+      "interaction_render"
+    ],
+    "enabled": true,
+    "instruction": "Make important content available without clicks."
+  },
+  {
+    "id": "TEC-047",
+    "name": "Infinite scroll",
+    "category": "rendering",
+    "required_capabilities": [
+      "pagination_graph"
+    ],
+    "enabled": true,
+    "instruction": "Provide accessible paginated URLs for collections."
+  },
+  {
+    "id": "TEC-048",
+    "name": "JavaScript routing",
+    "category": "rendering",
+    "required_capabilities": [
+      "rendered_navigation"
+    ],
+    "enabled": true,
+    "instruction": "Ensure distinct pages expose discoverable URLs."
+  },
+  {
+    "id": "TEC-049",
+    "name": "Rendering failures",
+    "category": "rendering",
+    "required_capabilities": [
+      "js_errors",
+      "render_diff"
+    ],
+    "enabled": true,
+    "instruction": "Resolve exceptions preventing primary content from appearing."
+  },
+  {
+    "id": "TEC-050",
+    "name": "Hydration consistency",
+    "category": "rendering",
+    "required_capabilities": [
+      "hydration_errors"
+    ],
+    "enabled": true,
+    "instruction": "Fix hydration failures that remove important elements."
+  },
+  {
+    "id": "TEC-051",
+    "name": "Organization",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "business_identity"
+    ],
+    "enabled": true,
+    "instruction": "Describe verified organization details consistently."
+  },
+  {
+    "id": "TEC-052",
+    "name": "WebSite",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "site_identity"
+    ],
+    "enabled": true,
+    "instruction": "Identify the site name on the homepage."
+  },
+  {
+    "id": "TEC-053",
+    "name": "BreadcrumbList",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "breadcrumbs"
+    ],
+    "enabled": true,
+    "instruction": "Describe the visible navigation hierarchy."
+  },
+  {
+    "id": "TEC-054",
+    "name": "Article",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "article_data"
+    ],
+    "enabled": true,
+    "instruction": "Mark up verified article details."
+  },
+  {
+    "id": "TEC-055",
+    "name": "Product",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "product_data"
+    ],
+    "enabled": true,
+    "instruction": "Describe visible product information accurately."
+  },
+  {
+    "id": "TEC-056",
+    "name": "SoftwareApplication",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "software_data"
+    ],
+    "enabled": true,
+    "instruction": "Describe verified application and offer information."
+  },
+  {
+    "id": "TEC-057",
+    "name": "LocalBusiness",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "location_data"
+    ],
+    "enabled": true,
+    "instruction": "Mark up verified local business locations."
+  },
+  {
+    "id": "TEC-058",
+    "name": "VideoObject",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "video_data"
+    ],
+    "enabled": true,
+    "instruction": "Describe primary watchable videos."
+  },
+  {
+    "id": "TEC-059",
+    "name": "Schema completeness",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_validation"
+    ],
+    "enabled": true,
+    "instruction": "Supply applicable supported missing properties."
+  },
+  {
+    "id": "TEC-060",
+    "name": "Schema consistency",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_inventory",
+      "page_content"
+    ],
+    "enabled": true,
+    "instruction": "Reconcile markup with visible facts."
+  },
+  {
+    "id": "TEC-061",
+    "name": "Entity identity",
+    "category": "structured_data",
+    "required_capabilities": [
+      "entity_graph"
+    ],
+    "enabled": true,
+    "instruction": "Align identifiers for the same verified entity."
+  },
+  {
+    "id": "TEC-062",
+    "name": "Schema validation",
+    "category": "structured_data",
+    "required_capabilities": [
+      "schema_validation"
+    ],
+    "enabled": true,
+    "instruction": "Resolve verified syntax and property errors."
+  },
+  {
+    "id": "TEC-063",
+    "name": "Mobile content parity",
+    "category": "mobile",
+    "required_capabilities": [
+      "mobile_diff"
+    ],
+    "enabled": true,
+    "instruction": "Restore important information absent on mobile."
+  },
+  {
+    "id": "TEC-064",
+    "name": "Mobile metadata parity",
+    "category": "mobile",
+    "required_capabilities": [
+      "mobile_diff"
+    ],
+    "enabled": true,
+    "instruction": "Compare directives, canonicals and schema across devices."
+  },
+  {
+    "id": "TEC-065",
+    "name": "Viewport",
+    "category": "mobile",
+    "required_capabilities": [
+      "viewport"
+    ],
+    "enabled": true,
+    "instruction": "Review missing or unsuitable viewport settings."
+  },
+  {
+    "id": "TEC-066",
+    "name": "Mobile delivery",
+    "category": "mobile",
+    "required_capabilities": [
+      "mobile_timings"
+    ],
+    "enabled": true,
+    "instruction": "Reduce unnecessary transfer and processing on mobile."
+  },
+  {
+    "id": "TEC-067",
+    "name": "Interstitials",
+    "category": "mobile",
+    "required_capabilities": [
+      "mobile_render"
+    ],
+    "enabled": true,
+    "instruction": "Review overlays obstructing initial access."
+  },
+  {
+    "id": "TEC-068",
+    "name": "Mobile stability",
+    "category": "mobile",
+    "required_capabilities": [
+      "mobile_render"
+    ],
+    "enabled": true,
+    "instruction": "Resolve overflow, layout movement and inaccessible content."
+  },
+  {
+    "id": "TEC-069",
+    "name": "Hreflang coverage",
+    "category": "international",
+    "required_capabilities": [
+      "localized_pages"
+    ],
+    "enabled": true,
+    "instruction": "Connect verified equivalent localized pages."
+  },
+  {
+    "id": "TEC-070",
+    "name": "Reciprocal hreflang",
+    "category": "international",
+    "required_capabilities": [
+      "hreflang_graph"
+    ],
+    "enabled": true,
+    "instruction": "Restore missing reciprocal alternate references."
+  },
+  {
+    "id": "TEC-071",
+    "name": "Alternate quality",
+    "category": "international",
+    "required_capabilities": [
+      "hreflang_graph",
+      "status"
+    ],
+    "enabled": true,
+    "instruction": "Reference working canonical localized destinations."
+  },
+  {
+    "id": "TEC-072",
+    "name": "Locale codes",
+    "category": "international",
+    "required_capabilities": [
+      "hreflang_graph"
+    ],
+    "enabled": true,
+    "instruction": "Correct invalid language and region identifiers."
+  },
+  {
+    "id": "TEC-073",
+    "name": "Default locale",
+    "category": "international",
+    "required_capabilities": [
+      "locale_selector"
+    ],
+    "enabled": true,
+    "instruction": "Evaluate x-default for a verified fallback page."
+  },
+  {
+    "id": "TEC-074",
+    "name": "Localized canonicals",
+    "category": "international",
+    "required_capabilities": [
+      "localized_pages",
+      "canonical"
+    ],
+    "enabled": true,
+    "instruction": "Review inappropriate cross-language consolidation."
+  },
+  {
+    "id": "TEC-075",
+    "name": "Geographic redirects",
+    "category": "international",
+    "required_capabilities": [
+      "regional_fetch"
+    ],
+    "enabled": true,
+    "instruction": "Avoid forced redirects preventing locale access."
+  },
+  {
+    "id": "TEC-076",
+    "name": "HTTPS consistency",
+    "category": "delivery",
+    "required_capabilities": [
+      "internal_edges",
+      "https_variants"
+    ],
+    "enabled": true,
+    "instruction": "Use verified HTTPS equivalents in internal references."
+  },
+  {
+    "id": "TEC-077",
+    "name": "Mixed content",
+    "category": "delivery",
+    "required_capabilities": [
+      "resource_inventory"
+    ],
+    "enabled": true,
+    "instruction": "Replace insecure subresource requests on HTTPS pages."
+  },
+  {
+    "id": "TEC-078",
+    "name": "Protocol redirects",
+    "category": "delivery",
+    "required_capabilities": [
+      "redirect_path"
+    ],
+    "enabled": true,
+    "instruction": "Collapse verified multi-hop protocol or host redirects."
+  },
+  {
+    "id": "TEC-079",
+    "name": "Conditional requests",
+    "category": "delivery",
+    "required_capabilities": [
+      "cache_history"
+    ],
+    "enabled": true,
+    "instruction": "Use validators where unchanged resources are repeatedly transferred."
+  },
+  {
+    "id": "TEC-080",
+    "name": "HTTP status accuracy",
+    "category": "delivery",
+    "required_capabilities": [
+      "status"
+    ],
+    "enabled": true,
+    "instruction": "Address confirmed HTTP errors, preserving intentional removals and distinguishing temporary failures."
+  }
+]

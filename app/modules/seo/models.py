@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
@@ -8,6 +9,21 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class SearchConnection(Base, TimestampMixin):
+    __tablename__ = "seo_search_connections"
+    website_id: Mapped[UUID] = mapped_column(
+        ForeignKey("websites.id", ondelete="CASCADE"), primary_key=True
+    )
+    property_url: Mapped[str] = mapped_column(Text)
+    encrypted_token: Mapped[str] = mapped_column(Text)
+
+
+class ResearchUsage(Base):
+    __tablename__ = "seo_research_usage"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    requests: Mapped[int]
 
 
 class AuditRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -20,6 +36,20 @@ class AuditRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
     max_pages: Mapped[int] = mapped_column(Integer, nullable=False)
     pages_crawled: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ai_status: Mapped[str] = mapped_column(String(20), nullable=False, default="disabled")
+    technical: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    ai_reviews: Mapped[list[dict[str, str | int | None]] | None] = mapped_column(JSONB)
+
+    @property
+    def coverage(self) -> dict[str, int] | None:
+        return (self.technical or {}).get("coverage")
+
+    @property
+    def ai_prompt_version(self) -> str | None:
+        if self.ai_reviews:
+            return str(self.ai_reviews[-1]["prompt_version"])
+        return None
+
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     failure_reason: Mapped[str | None] = mapped_column(String(300))

@@ -15,6 +15,9 @@ dependencies = [
     "pyjwt>=2.10,<3",
     "sqlalchemy[asyncio]>=2.0.41,<3",
     "uvicorn[standard]>=0.35,<1",
+    "playwright>=1.66.0",
+    "pycountry>=26.2.16",
+    "cryptography>=46",
 ]
 
 [dependency-groups]

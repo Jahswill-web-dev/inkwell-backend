@@ -15,7 +15,9 @@ class AuditRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def create(self, website: Website, max_pages: int) -> AuditRun | None:
+    async def create(
+        self, website: Website, max_pages: int, *, ai_enabled: bool = False
+    ) -> AuditRun | None:
         await self.session.execute(
             select(Website).where(Website.id == website.id).with_for_update()
         )
@@ -27,7 +29,13 @@ class AuditRepository:
         )
         if active is not None:
             return None
-        run = AuditRun(website_id=website.id, status="queued", max_pages=max_pages, pages_crawled=0)
+        run = AuditRun(
+            website_id=website.id,
+            status="queued",
+            max_pages=max_pages,
+            pages_crawled=0,
+            ai_status="pending" if ai_enabled else "disabled",
+        )
         self.session.add(run)
         await self.session.flush()
         await self.session.refresh(run)
@@ -83,10 +91,35 @@ class AuditRepository:
         if website is None:
             return None
         await self.session.execute(delete(AuditedPage).where(AuditedPage.run_id == run.id))
+        run.technical = None
         run.status = "running"
         run.started_at = datetime.now(UTC)
         run.finished_at = None
         run.failure_reason = None
         run.pages_crawled = 0
+        if run.ai_status != "disabled":
+            run.ai_status = "pending"
         await self.session.flush()
         return run, website
+
+    async def claim_pending_ai(self) -> UUID | None:
+        stale_before = datetime.now(UTC) - timedelta(minutes=20)
+        run = await self.session.scalar(
+            select(AuditRun)
+            .where(
+                AuditRun.status == "completed",
+                or_(
+                    AuditRun.ai_status == "pending",
+                    (AuditRun.ai_status == "reviewing") & (AuditRun.updated_at < stale_before),
+                ),
+            )
+            .order_by(AuditRun.created_at)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        if run is None:
+            return None
+        run.ai_status = "reviewing"
+        run.updated_at = datetime.now(UTC)
+        await self.session.flush()
+        return run.id
