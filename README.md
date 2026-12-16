@@ -99,6 +99,10 @@ uv run mypy app tests
 The test database uses port 5433. Legacy migrations remain in `alembic/versions`; do not
 autogenerate a schema change that drops their tables until the data cleanup is planned.
 
+## SEO Growth Agent
+
+See [tools, setup, evidence and example report](docs/growth-agent.md).
+
 ## Technical coverage
 
 New audits run only the [15 essentials](app/prompts/seo/technical_audit/essentials.json).

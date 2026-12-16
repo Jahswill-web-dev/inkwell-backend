@@ -398,3 +398,68 @@ def test_search_connections(
     assert client.post(path, headers=owner, json={"action": "disconnect"}).status_code == 200
     assert client.post(path, headers=owner, json={"action": "performance"}).status_code == 409
     asyncio.run(reset_usage())
+
+
+def test_growth_worker_and_isolation(audit_context: tuple[TestClient, Settings]) -> None:
+    from app.modules.growth.runner import process_growth
+
+    client, settings = audit_context
+    owner = _register(client, "growth")
+    other = _register(client, "othergrowth")
+    site = client.post(
+        "/api/v1/websites", headers=owner, json={"url": "https://example.com"}
+    ).json()
+    path = f"/api/v1/seo/websites/{site['id']}/growth"
+    assert client.get(path, headers=other).status_code == 404
+    assert client.post(path, headers=owner, json={}).status_code == 409
+    settings.ai_enabled_tasks = ["seo_growth"]
+    settings.ai_provider_overrides = {"seo_growth": "fake"}
+    assert client.post(path, headers=owner, json={"paid_keyword": "example"}).status_code == 409
+    assert client.post(path, headers=owner, json={"auto_research": True}).status_code == 409
+    assert client.post(path, headers=owner, json={"use_search_console": True}).status_code == 202
+    assert client.post(path, headers=owner, json={}).status_code == 409
+
+    class GrowthProvider:
+        model = "mock"
+        calls = 0
+
+        async def generate(self, **kwargs: Any) -> str:
+            self.calls += 1
+            data = json.loads(kwargs["input_text"])
+            if self.calls == 1:
+                assert "pages" not in data
+                return '{"inspect":["E1"]}'
+            assert data["pages"]["https://example.com/"]["title"] == "Home"
+            item = dict(
+                evidence_id="E1",
+                priority="medium",
+                title="Describe this page",
+                action="Add a description.",
+                reason="Help visitors.",
+                verify="Inspect HTML.",
+            )
+            return json.dumps({"suggestions": [item, item, {**item, "evidence_id": "E99"}]})
+
+    async def work() -> None:
+        engine = create_engine(settings)
+        provider = GrowthProvider()
+        try:
+            assert await process_growth(
+                create_session_factory(engine),
+                settings,
+                service=AIService(settings, {"fake": provider}),
+                fetcher=FakeFetcher({"example.com"}),
+            )
+            assert provider.calls == 2
+        finally:
+            await engine.dispose()
+
+    asyncio.run(work())
+    run = client.get(path, headers=owner).json()["run"]
+    assert run["status"] == "completed"
+    report = run["report"]
+    assert report["notes"] and report["sources"] == ["Website crawl"]
+    assert len(report["recommendations"]) == 1
+    assert report["recommendations"][0]["pages"] == ["https://example.com/"]
+    assert "meta description" in report["recommendations"][0]["observation"]
+    assert client.get(path, headers=other).status_code == 404

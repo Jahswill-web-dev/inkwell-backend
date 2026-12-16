@@ -12,10 +12,12 @@ from urllib.parse import quote, urlencode
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.exceptions import AppError
-from app.modules.seo.models import SearchConnection
+from app.modules.seo.models import ResearchUsage, SearchConnection
 from app.modules.websites.models import Website
 
 type Data = dict[str, Any]
@@ -142,9 +144,12 @@ async def connect(
     )
 
 
-async def performance(
-    client: httpx.AsyncClient, s: Settings, site: Website, connection: SearchConnection | None
-) -> Data:
+async def search_access(
+    client: httpx.AsyncClient,
+    s: Settings,
+    site: Website,
+    connection: SearchConnection | None,
+) -> tuple[str, str]:
     if connection:
         try:
             refresh = cipher(s).decrypt(connection.encrypted_token.encode()).decode()
@@ -160,7 +165,26 @@ async def performance(
             raise problem("Connect Google Search Console first.", 409)
         access = manual.get_secret_value()
         prop = s.seo_gsc_properties.get(str(site.id), site.origin + "/")
-    end = datetime.now(UTC).date() - timedelta(days=4)
+    return prop, access
+
+
+async def performance(
+    client: httpx.AsyncClient, s: Settings, site: Website, connection: SearchConnection | None
+) -> Data:
+    prop, access = await search_access(client, s, site, connection)
+    return await analytics(client, site, prop, access)
+
+
+async def analytics(
+    client: httpx.AsyncClient,
+    site: Website,
+    prop: str,
+    access: str,
+    *,
+    pages_only: bool = False,
+    previous: bool = False,
+) -> Data:
+    end = datetime.now(UTC).date() - timedelta(days=32 if previous else 4)
     start = end - timedelta(days=27)
     result = await google(
         client,
@@ -170,7 +194,7 @@ async def performance(
         json={
             "startDate": start.isoformat(),
             "endDate": end.isoformat(),
-            "dimensions": ["query", "page"],
+            "dimensions": ["page"] if pages_only else ["query", "page"],
             "dimensionFilterGroups": [
                 {
                     "filters": [
@@ -193,15 +217,15 @@ async def performance(
         "property": prop,
         "rows": [
             {
-                "query": r["keys"][0],
-                "page": r["keys"][1],
+                "query": "" if pages_only else r["keys"][0],
+                "page": r["keys"][-1],
                 "clicks": r["clicks"],
                 "impressions": r["impressions"],
                 "ctr": r["ctr"],
                 "position": r["position"],
             }
             for r in result.get("rows", [])
-            if r["keys"][1].startswith(site.origin + "/")
+            if r["keys"][-1].startswith(site.origin + "/")
         ],
     }
 
@@ -252,3 +276,20 @@ async def research(
             if i.get("type") == "organic" and i.get("url", "").startswith(("https://", "http://"))
         ][:10],
     }
+
+
+async def reserve_research(session: AsyncSession, s: Settings) -> None:
+    if not research_ready(s):
+        raise problem("DataForSEO is not configured.", 503)
+    # Reserve before dispatch, including timeouts where the vendor may still bill.
+    stmt = insert(ResearchUsage).values(day=datetime.now(UTC).date().isoformat(), requests=1)
+    reservation = await session.scalar(
+        stmt.on_conflict_do_update(
+            index_elements=[ResearchUsage.day],
+            set_={"requests": ResearchUsage.requests + 1},
+            where=ResearchUsage.requests < s.dataforseo_daily_limit,
+        ).returning(ResearchUsage.requests)
+    )
+    if not reservation:
+        raise problem("The daily keyword research limit has been reached.", 429)
+    await session.commit()

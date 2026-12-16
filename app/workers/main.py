@@ -7,6 +7,7 @@ import sys
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.infrastructure.database.session import create_engine, create_session_factory
+from app.modules.growth.runner import process_growth
 from app.workers.seo_audit import process_next
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,12 @@ async def main() -> None:
     try:
         while True:
             try:
-                processed = await process_next(factory, settings)
+                growth = await process_growth(factory, settings)
+            except Exception:
+                logger.exception("Growth worker polling failed")
+                growth = False
+            try:
+                processed = await process_next(factory, settings) or growth
             except Exception:
                 logger.exception("Audit worker polling failed")
                 processed = False

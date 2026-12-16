@@ -30,9 +30,10 @@ class Prompt:
 
 @cache
 def catalogue(prompt_id: str) -> tuple[Check, ...]:
-    checks = TypeAdapter(tuple[Check, ...]).validate_json(
-        (ROOT / PROMPT_REGISTRY[prompt_id].catalogue).read_bytes()
-    )
+    path = PROMPT_REGISTRY[prompt_id].catalogue
+    if not path:
+        return ()
+    checks = TypeAdapter(tuple[Check, ...]).validate_json((ROOT / path).read_bytes())
     if len({c.id for c in checks}) != len(checks):
         raise ValueError("Duplicate technical check ID")
     return checks
@@ -49,5 +50,8 @@ def load_prompt(prompt_id: str, capabilities: frozenset[str]) -> Prompt:
     sections = [
         (ROOT / path).read_text(encoding="utf8").strip() for path in (spec.file, *spec.shared)
     ]
-    sections.append("Enabled technical checks:\n" + json.dumps([c.model_dump() for c in checks]))
+    if checks:
+        sections.append(
+            "Enabled technical checks:\n" + json.dumps([c.model_dump() for c in checks])
+        )
     return Prompt(prompt_id, spec.version, "\n\n".join(sections), checks)
