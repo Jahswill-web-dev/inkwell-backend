@@ -1,1 +1,1 @@
-"""Durable application workers."""
+"""Package boundary for the organic growth platform."""

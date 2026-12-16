@@ -10,7 +10,6 @@ x-app: &app
     DATABASE_ECHO: "false"
     DATABASE_URL: postgresql+psycopg://inkwell:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/inkwell
     JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env.production}
-    OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env.production}
   init: true
   logging: &logging
     driver: json-file
@@ -60,7 +59,7 @@ services:
 
   worker:
     <<: *app
-    command: ["python", "-m", "app.workers.consultant"]
+    command: ["python", "-m", "app.workers.main"]
     depends_on:
       migrate:
         condition: service_completed_successfully

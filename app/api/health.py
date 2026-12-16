@@ -1,9 +1,14 @@
 from fastapi import APIRouter, Request, status
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.exceptions import AppError
-from app.schemas.common import ErrorResponse, HealthResponse
+from app.core.exceptions import AppError, ErrorResponse
+
+
+class HealthResponse(BaseModel):
+    status: str
+
 
 router = APIRouter(tags=["health"])
 

@@ -63,7 +63,7 @@ if ! "${compose[@]}" run --rm --no-deps migrate; then
 fi
 # Dependencies have been explicitly checked/migrated; do not rerun the old
 # one-shot migrate container or recreate PostgreSQL during an application update.
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 180 api worker caddy
+"${compose[@]}" up -d --remove-orphans --no-deps --wait --wait-timeout 180 api worker caddy
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/ready
 printf '\n'
 printf '%s\n' "$sha" > "$root/.deployed-commit"

@@ -1,1 +1,1 @@
-"""Versioned prompt definitions for generation workflows."""
+"""Versioned server-side prompt library."""

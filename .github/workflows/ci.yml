@@ -49,10 +49,9 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --frozen --python 3.12
       - name: Lint
-        run: uv run --no-sync ruff check app
+        run: uv run --no-sync ruff check app tests alembic/env.py
       - name: Run tests against isolated PostgreSQL
-        # Provider smoke tests require real API credentials and are separate from CI.
-        run: uv run --no-sync pytest -m "not openrouter and not vertex" --no-cov
+        run: uv run --no-sync pytest --no-cov
       - name: Build production Docker image
         run: docker build --tag inkwell-backend:ci .
 

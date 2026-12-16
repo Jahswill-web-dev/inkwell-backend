@@ -9,13 +9,17 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 from app.core.config import get_settings
-from app.db import models  # noqa: F401
-from app.db.base import Base
+from app.infrastructure.database.base import Base
+from app.modules.auth import login_rate_limit_model, models, refresh_session_model  # noqa: F401
+from app.modules.growth import models as growth_models  # noqa: F401
+from app.modules.seo import models as seo_models  # noqa: F401
+from app.modules.websites import models as website_models  # noqa: F401
+from app.modules.workspaces import models as workspace_models  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 if not config.get_main_option("sqlalchemy.url"):
     config.set_main_option("sqlalchemy.url", get_settings().database_url)

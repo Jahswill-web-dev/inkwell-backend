@@ -1,0 +1,152 @@
+[
+  {
+    "id": "ESS-001",
+    "name": "Broken internal links and HTTP errors",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Verify the destination before replacing a link."
+  },
+  {
+    "id": "ESS-002",
+    "name": "Pages marked noindex",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Confirm the page should appear in search before removing noindex."
+  },
+  {
+    "id": "ESS-003",
+    "name": "Pages blocked by robots.txt",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Check crawler-specific access and intent first."
+  },
+  {
+    "id": "ESS-004",
+    "name": "Incorrect canonical URLs",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Verify the preferred page before changing canonical tags."
+  },
+  {
+    "id": "ESS-005",
+    "name": "Server errors and unavailable pages",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Distinguish confirmed HTTP errors from temporary fetch failures."
+  },
+  {
+    "id": "ESS-006",
+    "name": "JavaScript rendering failures",
+    "category": "critical",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Confirm replay problems on the live page."
+  },
+  {
+    "id": "ESS-007",
+    "name": "Duplicate or conflicting URLs",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Consolidate only equivalent pages."
+  },
+  {
+    "id": "ESS-008",
+    "name": "Redirect chains and loops",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Use a direct link to the intended working destination."
+  },
+  {
+    "id": "ESS-009",
+    "name": "Sitemap accuracy and completeness",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Include preferred indexable URLs only."
+  },
+  {
+    "id": "ESS-010",
+    "name": "Possible orphan pages",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Confirm missing links beyond this sample."
+  },
+  {
+    "id": "ESS-011",
+    "name": "Pages buried deep in navigation",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Suggest a shorter relevant route for important pages."
+  },
+  {
+    "id": "ESS-012",
+    "name": "Core Web Vitals",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Separate field data from lab estimates."
+  },
+  {
+    "id": "ESS-013",
+    "name": "Mobile layout and content access",
+    "category": "high",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Keep important content accessible on small screens."
+  },
+  {
+    "id": "ESS-014",
+    "name": "HTTPS and mixed content",
+    "category": "medium",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Use secure working equivalents."
+  },
+  {
+    "id": "ESS-015",
+    "name": "Structured data opportunities",
+    "category": "medium",
+    "required_capabilities": [
+      "essential_observations"
+    ],
+    "enabled": true,
+    "instruction": "Only suggest markup supported by visible page content."
+  }
+]

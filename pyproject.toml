@@ -8,7 +8,6 @@ dependencies = [
     "alembic>=1.16,<2",
     "email-validator>=2.2,<3",
     "fastapi>=0.116,<1",
-    "google-genai>=1.30,<2",
     "httpx>=0.28,<1",
     "psycopg[binary,pool]>=3.2,<4",
     "pydantic-settings>=2.10,<3",
@@ -16,7 +15,9 @@ dependencies = [
     "pyjwt>=2.10,<3",
     "sqlalchemy[asyncio]>=2.0.41,<3",
     "uvicorn[standard]>=0.35,<1",
-    "openai>=3.13,<4",
+    "playwright>=1.66.0",
+    "pycountry>=26.2.16",
+    "cryptography>=46",
 ]
 
 [dependency-groups]
@@ -29,18 +30,16 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["app/tests"]
+testpaths = ["tests"]
 addopts = "--strict-markers --strict-config --cov=app --cov-report=term-missing"
 asyncio_mode = "auto"
 markers = [
     "database: requires the isolated PostgreSQL test service",
-    "openrouter: requires a live OpenRouter API key",
-    "vertex: requires live Vertex AI credentials and configuration",
 ]
 
 [tool.coverage.run]
 branch = true
-omit = ["app/tests/*", "alembic/*"]
+omit = ["tests/*", "alembic/*"]
 
 [tool.ruff]
 target-version = "py312"

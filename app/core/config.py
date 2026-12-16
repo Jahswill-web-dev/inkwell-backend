@@ -3,9 +3,11 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
+
+from app.infrastructure.ai.tasks import AITask
 
 
 class Settings(BaseSettings):
@@ -16,6 +18,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        populate_by_name=True,
     )
 
     app_name: str = "Inkwell API"
@@ -40,45 +43,60 @@ class Settings(BaseSettings):
     login_rate_limit_ip_failures: int = Field(default=20, gt=0)
     login_rate_limit_window_seconds: int = Field(default=900, gt=0)
 
-    ai_provider: Literal["vertex", "openrouter"] = "vertex"
-    consultant_enabled: bool = True
-    consultant_model: str = "gpt-5.6-luna"
-    consultant_request_timeout_seconds: float = 120
-    generation_performance_owner_email: str | None = None
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str = "http://localhost:3000/integrations/google/callback"
+    seo_token_key: SecretStr | None = None
+    dataforseo_login: SecretStr | None = None
+    dataforseo_password: SecretStr | None = None
+    dataforseo_daily_limit: int = Field(default=10, ge=0, le=10000)
+    seo_browser_enabled: bool = True
+    seo_asset_limit: int = Field(default=36, ge=0, le=100)
+    seo_pagespeed_key: SecretStr | None = None
+    seo_gsc_properties: dict[str, str] = Field(default_factory=dict)
+    seo_crux_key: SecretStr | None = None
+    seo_gsc_tokens: dict[str, SecretStr] = Field(default_factory=dict)
+    seo_region: str | None = None
+    seo_audit_max_pages: int = Field(default=20, ge=1, le=20)
+    seo_audit_request_delay_seconds: float = Field(default=0.5, ge=0.2)
+    seo_audit_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    seo_audit_max_response_bytes: int = Field(default=1_000_000, ge=10_000, le=5_000_000)
 
-    vertex_project_id: str | None = None
-    vertex_location: str = "global"
-    vertex_model_id: str = "gemini-2.5-flash"
-    vertex_request_timeout_seconds: float = Field(default=45, gt=0)
-    vertex_max_output_tokens: int = Field(default=4096, gt=0)
-
-    openrouter_api_key: SecretStr | None = None
-    openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model_id: str = "deepseek/deepseek-v4-pro-0813"
-    openrouter_request_timeout_seconds: float = Field(default=60, gt=0)
-    openrouter_max_output_tokens: int = Field(default=4096, gt=0)
-    openrouter_data_collection: Literal["allow", "deny"] = "deny"
-    openrouter_allow_fallbacks: bool = True
-    # OpenAI Live voice interviews
-    openai_api_key: SecretStr | None = Field(default=None)
-    openai_live_model: str = Field(default="gpt-live-1", min_length=1)
-    openai_interview_question_model: str = Field(default="gpt-5.6-luna", min_length=1)
-    openai_realtime_request_timeout_seconds: float = Field(default=20, gt=0)
-    openai_knowledge_extraction_model: str = Field(default="gpt-5.6-luna", min_length=1)
-    openai_knowledge_extraction_request_timeout_seconds: float = Field(default=60, gt=0)
-    openai_knowledge_extraction_max_output_tokens: int = Field(default=4_000, gt=0)
-    openai_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh"] = (
-        "medium"
+    ai_default_provider: str = Field(
+        default="qwen", validation_alias=AliasChoices("AI_DEFAULT_PROVIDER", "AI_PROVIDER")
     )
-
-    # Realtime voice interview provider. This is deliberately server-controlled;
-    # interview guests cannot select or override it.
-    voice_interview_provider: Literal["openai_live", "elevenlabs"] = "openai_live"
-    elevenlabs_api_key: SecretStr | None = Field(default=None)
-    elevenlabs_agent_id: str | None = Field(default=None, min_length=1)
-    elevenlabs_webhook_secret: SecretStr | None = Field(default=None)
-    elevenlabs_base_url: str = "https://api.elevenlabs.io"
-    elevenlabs_request_timeout_seconds: float = Field(default=20, gt=0)
+    ai_enabled_tasks: list[str] = Field(default_factory=list)
+    ai_provider_overrides: dict[str, str] = Field(default_factory=dict)
+    ai_model_overrides: dict[str, str] = Field(default_factory=dict)
+    ai_qwen_base_url: str | None = None
+    ai_qwen_model: str | None = None
+    ai_qwen_api_key: SecretStr | None = None
+    ai_openai_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("AI_OPENAI_API_KEY", "OPENAI_API_KEY")
+    )
+    ai_openai_model: str = "gpt-6-luna"
+    ai_openrouter_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("AI_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
+    )
+    ai_openrouter_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("AI_OPENROUTER_MODEL", "OPENROUTER_MODEL_ID"),
+    )
+    ai_request_timeout_seconds: float = Field(
+        default=60,
+        gt=0,
+        le=300,
+        validation_alias=AliasChoices(
+            "AI_REQUEST_TIMEOUT_SECONDS", "OPENROUTER_REQUEST_TIMEOUT_SECONDS"
+        ),
+    )
+    ai_max_output_tokens: int = Field(
+        default=1024,
+        ge=64,
+        le=8192,
+        validation_alias=AliasChoices("AI_MAX_OUTPUT_TOKENS", "OPENROUTER_MAX_OUTPUT_TOKENS"),
+    )
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
@@ -110,60 +128,58 @@ class Settings(BaseSettings):
             raise ValueError("Database URL must use the postgresql+psycopg async driver")
         return value
 
-    @field_validator("openrouter_api_key", mode="before")
-    @classmethod
-    def normalize_openrouter_api_key(cls, value: object) -> object:
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value
-
-    @field_validator(
-        "openai_api_key", "elevenlabs_api_key", "elevenlabs_webhook_secret", mode="before"
-    )
-    @classmethod
-    def normalize_openai_api_key(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = value.strip()
-            return value or None
-        return value
-
-    @field_validator("openrouter_base_url")
-    @classmethod
-    def validate_openrouter_base_url(cls, value: str) -> str:
-        normalized = value.strip().rstrip("/")
-        if not normalized.startswith(("https://", "http://")):
-            raise ValueError("OPENROUTER_BASE_URL must be an HTTP or HTTPS URL")
-        return normalized
-
-    @field_validator("elevenlabs_agent_id", mode="before")
-    @classmethod
-    def normalize_elevenlabs_agent_id(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = value.strip()
-            return value or None
-        return value
-
-    @field_validator("elevenlabs_base_url")
-    @classmethod
-    def validate_elevenlabs_base_url(cls, value: str) -> str:
-        normalized = value.strip().rstrip("/")
-        if not normalized.startswith(("https://", "http://")):
-            raise ValueError("ELEVENLABS_BASE_URL must be an HTTP or HTTPS URL")
-        return normalized
-
     @model_validator(mode="after")
     def reject_development_secret_in_production(self) -> Self:
         if self.app_env == "production" and self.jwt_secret_key.startswith("replace-"):
             raise ValueError("A non-development JWT secret is required in production")
-        if self.app_env in {"staging", "production"}:
-            if self.voice_interview_provider == "openai_live" and self.openai_api_key is None:
-                raise ValueError("OPENAI_API_KEY is required for the selected voice provider")
-            if self.voice_interview_provider == "elevenlabs" and (
-                self.elevenlabs_api_key is None or self.elevenlabs_agent_id is None
+        valid_tasks = {task.value for task in AITask}
+        if (
+            unknown := (
+                set(self.ai_enabled_tasks)
+                | set(self.ai_provider_overrides)
+                | set(self.ai_model_overrides)
+            )
+            - valid_tasks
+        ):
+            raise ValueError(f"Unknown AI tasks: {', '.join(sorted(unknown))}")
+        if not self.ai_default_provider.strip() or any(
+            not provider.strip() for provider in self.ai_provider_overrides.values()
+        ):
+            raise ValueError("AI provider names cannot be empty")
+        if any(not model.strip() for model in self.ai_model_overrides.values()):
+            raise ValueError("AI model override names cannot be empty")
+        selected = {
+            self.ai_provider_overrides.get(task, self.ai_default_provider)
+            for task in self.ai_enabled_tasks
+        }
+        if "qwen" in selected and (not self.ai_qwen_base_url or not self.ai_qwen_model):
+            raise ValueError("Enabled Qwen AI tasks require AI_QWEN_BASE_URL and AI_QWEN_MODEL")
+        if "openai" in selected and (
+            not self.ai_openai_api_key
+            or not self.ai_openai_api_key.get_secret_value().strip()
+            or not self.ai_openai_model.strip()
+        ):
+            raise ValueError("Enabled OpenAI tasks require OPENAI_API_KEY and a model")
+        if "openrouter" in selected and (
+            not self.ai_openrouter_api_key or not self.ai_openrouter_model
+        ):
+            raise ValueError(
+                "Enabled OpenRouter AI tasks require AI_OPENROUTER_API_KEY and AI_OPENROUTER_MODEL"
+            )
+        if self.ai_qwen_base_url:
+            from urllib.parse import urlsplit
+
+            url = urlsplit(self.ai_qwen_base_url)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username
+                or url.password
+                or url.query
+                or url.fragment
             ):
                 raise ValueError(
-                    "ELEVENLABS_API_KEY and ELEVENLABS_AGENT_ID are required for the selected "
-                    "voice provider"
+                    "AI_QWEN_BASE_URL must be an HTTP(S) URL without query or fragment"
                 )
         return self
 
